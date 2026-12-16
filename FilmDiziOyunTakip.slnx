@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="FilmDiziOyunTakip.Business/FilmDiziOyunTakip.Business.csproj" />
+  <Project Path="FilmDiziOyunTakip.Data/FilmDiziOyunTakip.Data.csproj" />
+  <Project Path="FilmDiziOyunTakip.Entities/FilmDiziOyunTakip.Entities.csproj" />
+  <Project Path="FilmDiziOyunTakip.UI/FilmDiziOyunTakip.UI.csproj" />
+</Solution>
