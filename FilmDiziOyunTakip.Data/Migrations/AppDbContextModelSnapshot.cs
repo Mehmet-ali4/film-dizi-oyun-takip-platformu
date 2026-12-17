@@ -49,6 +49,9 @@ namespace FilmDiziOyunTakip.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("TamamlanmaTarihi")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("YayinYili")
                         .HasColumnType("INTEGER");
 
