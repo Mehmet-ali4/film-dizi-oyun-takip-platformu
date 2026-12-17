@@ -70,4 +70,13 @@ public class Dizi : Icerik
 
         return Math.Round(100.0 * IzlenenBolum / ToplamBolum, 1);
     }
+
+    /// <summary>Dizi için ilerleme değeri: izlenen bölüm sayısı (tam sayı).</summary>
+    protected override void IlerlemeDegeriAta(double deger)
+    {
+        if (deger != Math.Floor(deger))
+            throw new DogrulamaHatasi(nameof(IzlenenBolum), "İzlenen bölüm sayısı tam sayı olmalıdır.");
+
+        IzlenenBolum = (int)deger; // Negatiflik ve toplamı aşma kontrolü property'de.
+    }
 }

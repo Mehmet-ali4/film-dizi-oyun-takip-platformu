@@ -33,7 +33,7 @@ public class IlerlemeKaydi
         get => _yuzde;
         set
         {
-            if (value < 0 || value > 100)
+            if (!double.IsFinite(value) || value < 0 || value > 100)
                 throw new DogrulamaHatasi(nameof(Yuzde), "İlerleme yüzdesi 0 ile 100 arasında olmalıdır.");
             _yuzde = value;
         }

@@ -25,7 +25,7 @@ public class Oyun : Icerik
         get => _hedefSaat;
         set
         {
-            if (value < 0)
+            if (value < 0 || !double.IsFinite(value))
                 throw new DogrulamaHatasi(nameof(HedefSaat), "Hedef saat negatif olamaz.");
             _hedefSaat = value;
         }
@@ -36,7 +36,7 @@ public class Oyun : Icerik
         get => _oynananSaat;
         set
         {
-            if (value < 0)
+            if (value < 0 || !double.IsFinite(value))
                 throw new DogrulamaHatasi(nameof(OynananSaat), "Oynanan saat negatif olamaz.");
             _oynananSaat = value;
         }
@@ -52,5 +52,11 @@ public class Oyun : Icerik
             return Durum == IzlemeDurumu.Tamamlandi ? 100 : 0;
 
         return Math.Round(Math.Min(100.0, 100.0 * OynananSaat / HedefSaat), 1);
+    }
+
+    /// <summary>Oyun için ilerleme değeri: toplam oynanan saat.</summary>
+    protected override void IlerlemeDegeriAta(double deger)
+    {
+        OynananSaat = deger; // Negatiflik kontrolü property'de.
     }
 }

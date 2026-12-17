@@ -34,4 +34,19 @@ public class Film : Icerik
     {
         return Durum == IzlemeDurumu.Tamamlandi ? 100 : 0;
     }
+
+    /// <summary>
+    /// Film için ilerleme değeri: 1 = izlendi, 0 = izlenmedi.
+    /// Filmin ilerlemesi durumdan hesaplandığı için değer doğrudan durumu belirler.
+    /// </summary>
+    protected override void IlerlemeDegeriAta(double deger)
+    {
+        if (deger != 0 && deger != 1)
+            throw new DogrulamaHatasi("Izlendi", "Film için ilerleme değeri 1 (izlendi) veya 0 (izlenmedi) olmalıdır.");
+
+        if (deger == 1)
+            Durum = IzlemeDurumu.Tamamlandi;
+        else if (Durum == IzlemeDurumu.Tamamlandi)
+            Durum = IzlemeDurumu.Izlenecek;
+    }
 }
