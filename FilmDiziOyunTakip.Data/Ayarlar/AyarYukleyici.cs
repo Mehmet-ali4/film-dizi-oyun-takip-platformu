@@ -13,6 +13,16 @@ public static class AyarYukleyici
     public const string AyarDosyasiAdi = "appsettings.json";
     public const string BaglantiDizesiAdi = "Varsayilan";
 
+    /// <summary>
+    /// Kullanıcı verisinin (veritabanı) durduğu klasör:
+    /// %LOCALAPPDATA%\FilmDiziOyunTakip  (örn. C:\Users\ali\AppData\Local\FilmDiziOyunTakip)
+    /// bin\ yerine burası seçildi çünkü: Debug/Release ve "dotnet ef" aynı dosyayı kullanır,
+    /// Rebuild/bin silme veriyi götürmez, Program Files'a kurulumda yazma izni sorunu olmaz.
+    /// </summary>
+    public static string VeriKlasoru { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "FilmDiziOyunTakip");
+
     /// <summary>appsettings.json dosyasını okur ve ayarları döner.</summary>
     public static IConfiguration Yukle()
     {
@@ -23,9 +33,11 @@ public static class AyarYukleyici
     }
 
     /// <summary>
-    /// "ConnectionStrings:Varsayilan" değerini okur. Veritabanı yolu göreliyse
-    /// (örn. "kutuphane.db") appsettings.json'un bulunduğu klasöre göre tam yola çevrilir;
-    /// böylece program hangi klasörden başlatılırsa başlatılsın aynı dosya kullanılır.
+    /// "ConnectionStrings:Varsayilan" değerini okur ve veritabanı yolunu çözer.
+    /// Veritabanı yolunun çözüldüğü TEK yer burasıdır:
+    /// - Yol göreliyse (örn. "kutuphane.db") VeriKlasoru'na göre mutlak yola çevrilir.
+    /// - Mutlak yol verilmişse (örn. "Data Source=D:\\Veri\\kutuphane.db") olduğu gibi kullanılır.
+    /// Böylece çalışan uygulama da "dotnet ef" komutları da her zaman aynı dosyayı kullanır.
     /// </summary>
     public static string BaglantiDizesiGetir(IConfiguration ayarlar)
     {
@@ -35,8 +47,9 @@ public static class AyarYukleyici
                 $"{AyarDosyasiAdi} içinde 'ConnectionStrings:{BaglantiDizesiAdi}' bulunamadı.");
 
         var builder = new SqliteConnectionStringBuilder(baglantiDizesi);
-        if (!Path.IsPathRooted(builder.DataSource))
-            builder.DataSource = Path.Combine(AyarKlasorunuBul(), builder.DataSource);
+        bool bellekteMi = builder.DataSource == ":memory:"; // Bellek içi veritabanının dosya yolu yoktur.
+        if (!bellekteMi && !Path.IsPathRooted(builder.DataSource))
+            builder.DataSource = Path.Combine(VeriKlasoru, builder.DataSource);
 
         return builder.ToString();
     }

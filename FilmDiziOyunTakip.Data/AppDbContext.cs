@@ -11,6 +11,9 @@ namespace FilmDiziOyunTakip.Data;
 /// </summary>
 public class AppDbContext : DbContext
 {
+    /// <summary>TPH ayırıcı (discriminator) sütununun adı. Tipe göre filtrelemede de kullanılır.</summary>
+    public const string AyiriciSutun = "IcerikTipi";
+
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
     }
@@ -53,7 +56,7 @@ public class AppDbContext : DbContext
 
             // TPH (Table-Per-Hierarchy): Film, Dizi ve Oyun tek "Icerik" tablosunda tutulur.
             // Satırın hangi sınıfa ait olduğunu "IcerikTipi" sütunu (enum) belirler.
-            e.HasDiscriminator<IcerikTipi>("IcerikTipi")
+            e.HasDiscriminator<IcerikTipi>(AyiriciSutun)
                 .HasValue<Film>(IcerikTipi.Film)
                 .HasValue<Dizi>(IcerikTipi.Dizi)
                 .HasValue<Oyun>(IcerikTipi.Oyun);
@@ -199,31 +202,13 @@ public class AppDbContext : DbContext
 
     /// <summary>
     /// Seed data: ilk migration ile birlikte veritabanına eklenen sabit kayıtlar.
+    /// Kayıtların kendisi BaslangicVerisi sınıfında tutulur (tek kaynak).
     /// Id'ler elle verilir çünkü EF Core sonraki migration'larda bu kayıtları
     /// Id üzerinden takip eder.
     /// </summary>
     private static void BaslangicVerisiEkle(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<Platform>().HasData(
-            new Platform("Netflix", PlatformTipi.YayinServisi) { Id = 1 },
-            new Platform("Prime Video", PlatformTipi.YayinServisi) { Id = 2 },
-            new Platform("Disney+", PlatformTipi.YayinServisi) { Id = 3 },
-            new Platform("HBO Max", PlatformTipi.YayinServisi) { Id = 4 },
-            new Platform("Steam", PlatformTipi.OyunMagazasi) { Id = 5 },
-            new Platform("Epic Games", PlatformTipi.OyunMagazasi) { Id = 6 },
-            new Platform("PlayStation", PlatformTipi.Konsol) { Id = 7 },
-            new Platform("Xbox", PlatformTipi.Konsol) { Id = 8 });
-
-        modelBuilder.Entity<Tur>().HasData(
-            new Tur("Aksiyon") { Id = 1 },
-            new Tur("Komedi") { Id = 2 },
-            new Tur("Dram") { Id = 3 },
-            new Tur("Bilim Kurgu") { Id = 4 },
-            new Tur("Korku") { Id = 5 },
-            new Tur("Macera") { Id = 6 },
-            new Tur("Animasyon") { Id = 7 },
-            new Tur("Belgesel") { Id = 8 },
-            new Tur("RPG") { Id = 9 },
-            new Tur("Strateji") { Id = 10 });
+        modelBuilder.Entity<Platform>().HasData(BaslangicVerisi.Platformlar());
+        modelBuilder.Entity<Tur>().HasData(BaslangicVerisi.Turler());
     }
 }

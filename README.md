@@ -16,8 +16,8 @@ Film, dizi ve oyunları tek yerde takip etmeyi, puanlamayı, platformlarını g�
 | Proje | Görevi |
 |---|---|
 | `FilmDiziOyunTakip.Entities` | Varlık sınıfları, enum'lar, interface'ler, özel exception |
-| `FilmDiziOyunTakip.Data` | `AppDbContext`, migration'lar, ayar okuma, `IRepository<T>` |
-| `FilmDiziOyunTakip.Business` | İş kuralları, servisler, AI/TMDB/RAWG istemcileri (iskelet) |
+| `FilmDiziOyunTakip.Data` | `AppDbContext`, migration'lar, ayar/DB yolu yönetimi, repository'ler (`EfRepository<T>`, `IcerikRepository`) |
+| `FilmDiziOyunTakip.Business` | İş kuralları, servisler (`Icerik`, `Inceleme`, `Liste`, `Istatistik`), hata tipleri; AI/TMDB/RAWG (sonraki aşama) |
 | `FilmDiziOyunTakip.UI` | Windows Forms arayüzü (iskelet) |
 
 ## Kurulum
@@ -31,3 +31,5 @@ Film, dizi ve oyunları tek yerde takip etmeyi, puanlamayı, platformlarını g�
    dotnet tool restore
    dotnet ef database update --project FilmDiziOyunTakip.Data
    ```
+
+   > Göreli veritabanı yolu (`Data Source=kutuphane.db`) otomatik olarak `%LOCALAPPDATA%\FilmDiziOyunTakip\kutuphane.db` konumunda oluşturulur.

@@ -1,4 +1,5 @@
 using FilmDiziOyunTakip.Data.Ayarlar;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -13,10 +14,23 @@ namespace FilmDiziOyunTakip.Data;
 /// </summary>
 public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
 {
+    /// <summary>appsettings.json'daki bağlantı dizesiyle context oluşturur.</summary>
     public static AppDbContext Olustur()
     {
         var ayarlar = AyarYukleyici.Yukle();
-        string baglantiDizesi = AyarYukleyici.BaglantiDizesiGetir(ayarlar);
+        return Olustur(AyarYukleyici.BaglantiDizesiGetir(ayarlar));
+    }
+
+    /// <summary>
+    /// Verilen bağlantı dizesiyle context oluşturur (örn. testlerde geçici bir veritabanı için).
+    /// SQLite eksik klasörü kendisi oluşturmadığı için klasör burada hazırlanır.
+    /// </summary>
+    public static AppDbContext Olustur(string baglantiDizesi)
+    {
+        string dosyaYolu = new SqliteConnectionStringBuilder(baglantiDizesi).DataSource;
+        string? klasor = Path.GetDirectoryName(dosyaYolu);
+        if (!string.IsNullOrEmpty(klasor))
+            Directory.CreateDirectory(klasor);
 
         var secenekler = new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlite(baglantiDizesi)
