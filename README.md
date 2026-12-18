@@ -17,7 +17,7 @@ Film, dizi ve oyunları tek yerde takip etmeyi, puanlamayı, platformlarını g�
 |---|---|
 | `FilmDiziOyunTakip.Entities` | Varlık sınıfları, enum'lar, interface'ler, özel exception |
 | `FilmDiziOyunTakip.Data` | `AppDbContext`, migration'lar, ayar/DB yolu yönetimi, repository'ler (`EfRepository<T>`, `IcerikRepository`) |
-| `FilmDiziOyunTakip.Business` | İş kuralları, servisler (`Icerik`, `Inceleme`, `Liste`, `Istatistik`), hata tipleri; AI/TMDB/RAWG (sonraki aşama) |
+| `FilmDiziOyunTakip.Business` | İş kuralları, servisler, hata tipleri, TMDB/RAWG istemcileri, Gemini/Claude yapay zeka servisi, `UygulamaServisleri` |
 | `FilmDiziOyunTakip.UI` | Windows Forms arayüzü (iskelet) |
 
 ## Kurulum
