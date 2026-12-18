@@ -1,2 +1,0 @@
-TMDB (film/dizi) ve RAWG (oyun) HttpClient istemcileri bu klasöre eklenecek.
-Anahtarlar appsettings.json -> "Tmdb" / "Rawg" bölümlerinden okunacak.
