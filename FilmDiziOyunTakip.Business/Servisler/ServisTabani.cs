@@ -1,5 +1,6 @@
 using System.Data.Common;
 using FilmDiziOyunTakip.Business.Hatalar;
+using FilmDiziOyunTakip.Data.Ayarlar;
 using FilmDiziOyunTakip.Entities.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,6 +26,11 @@ public abstract class ServisTabani
         catch (DogrulamaHatasi ex)
         {
             // Varlıktaki doğrulama mesajı ("Puan 1 ile 10 arasında olmalıdır.") zaten Türkçe.
+            throw new IsKuraliHatasi(ex.Message, ex);
+        }
+        catch (AyarHatasi ex)
+        {
+            // Eksik veya placeholder ayar hataları kullanıcıya anlaşılır mesajla iletilir.
             throw new IsKuraliHatasi(ex.Message, ex);
         }
         catch (DbUpdateException ex)
