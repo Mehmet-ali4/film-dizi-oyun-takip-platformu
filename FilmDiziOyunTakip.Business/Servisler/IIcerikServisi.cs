@@ -36,4 +36,7 @@ public interface IIcerikServisi
 
     Task TurAtaAsync(int icerikId, int turId);
     Task TurKaldirAsync(int icerikId, int turId);
+
+    Task<List<Tur>> TurleriListeleAsync();
+    Task<List<Platform>> PlatformlariListeleAsync();
 }

@@ -162,4 +162,16 @@ public class IcerikServisi : ServisTabani, IIcerikServisi
         icerik.IcerikTurler.Remove(atama);
         await _icerikRepository.KaydetAsync();
     });
+
+    public Task<List<Tur>> TurleriListeleAsync() => CalistirAsync(async () =>
+    {
+        var turler = await _turRepository.TumunuGetirAsync();
+        return turler.OrderBy(t => t.Ad).ToList();
+    });
+
+    public Task<List<Platform>> PlatformlariListeleAsync() => CalistirAsync(async () =>
+    {
+        var platformlar = await _platformRepository.TumunuGetirAsync();
+        return platformlar.OrderBy(p => p.Id).ToList();
+    });
 }
