@@ -1,16 +1,42 @@
+using DevExpress.LookAndFeel;
+using DevExpress.XtraEditors;
+using FilmDiziOyunTakip.Business;
+using FilmDiziOyunTakip.Data;
+using FilmDiziOyunTakip.UI.Formlar;
+
 namespace FilmDiziOyunTakip.UI;
 
 static class Program
 {
-    /// <summary>
-    ///  The main entry point for the application.
-    /// </summary>
     [STAThread]
     static void Main()
     {
-        // To customize application configuration such as set high DPI settings or default font,
-        // see https://aka.ms/applicationconfiguration.
         ApplicationConfiguration.Initialize();
-        Application.Run(new Form1());
-    }    
+
+        // Tüm uygulama için tek ve sade açık tema (WXI).
+        UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI);
+
+        UygulamaServisleri? servisler;
+        try
+        {
+            // Açılışta bekleyen migration'ları uygular ve temel tür/platform verilerini garanti eder.
+            VeritabaniHazirlayici.VeritabaniHazirla();
+            servisler = UygulamaServisleri.Olustur(veritabaniniHazirla: false);
+        }
+        catch (Exception ex)
+        {
+            XtraMessageBox.Show(
+                $"Uygulama başlatılırken veritabanı veya ayar hatası oluştu:\n{ex.Message}",
+                "Başlatma Hatası",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+            return;
+        }
+
+        // Uygulama kapanırken AppDbContext ve paylaşılan HttpClient temizlenir.
+        using (servisler)
+        {
+            Application.Run(new AnaForm(servisler));
+        }
+    }
 }
