@@ -1,0 +1,218 @@
+using DevExpress.Utils;
+using DevExpress.XtraBars;
+using DevExpress.XtraBars.Ribbon;
+using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+using FilmDiziOyunTakip.Business;
+using FilmDiziOyunTakip.UI.Gorunumler;
+using FilmDiziOyunTakip.UI.Yardimcilar;
+
+namespace FilmDiziOyunTakip.UI.Formlar;
+
+/// <summary>
+/// Uygulamanın ana penceresi (DevExpress RibbonForm).
+/// Üstte Ribbon sekmeleri, ortada aktif ekran paneli, altta durum çubuğu bulunur.
+/// UI katmanı yalnızca servis arayüzlerini kullanır; veritabanı bağlantısı bilmez.
+/// </summary>
+public sealed class AnaForm : RibbonForm
+{
+    private readonly UygulamaServisleri _servisler;
+
+    private RibbonControl _ribbon = null!;
+    private RibbonPage _pageKutuphane = null!;
+    private RibbonPage _pageKesfet = null!;
+    private RibbonPage _pageIstatistik = null!;
+    private RibbonPage _pageYapayZeka = null!;
+
+    private PanelControl _icerikPaneli = null!;
+    private KutuphaneGorunumu _kutuphaneGorunumu = null!;
+    private PanelControl _yakindaPaneli = null!;
+    private LabelControl _lblYakinda = null!;
+
+    private BarStaticItem _lblToplam = null!;
+    private BarStaticItem _lblKaynak = null!;
+
+    public AnaForm(UygulamaServisleri servisler)
+    {
+        _servisler = servisler ?? throw new ArgumentNullException(nameof(servisler));
+
+        ArayuzuOlustur();
+        Shown += AnaForm_Shown;
+    }
+
+    private void ArayuzuOlustur()
+    {
+        Text = "Film, Dizi ve Oyun Takip ve Keşif Platformu";
+        Size = new Size(1200, 700);
+        MinimumSize = new Size(960, 560);
+        StartPosition = FormStartPosition.CenterScreen;
+        KeyPreview = true;
+
+        _ribbon = new RibbonControl
+        {
+            Dock = DockStyle.Top,
+            ShowApplicationButton = DefaultBoolean.False,
+            ShowToolbarCustomizeItem = false
+        };
+        ((System.ComponentModel.ISupportInitialize)_ribbon).BeginInit();
+
+        // 4 ana Ribbon sekmesi
+        _pageKutuphane = new RibbonPage("Kütüphane");
+        _pageKesfet = new RibbonPage("Keşfet");
+        _pageIstatistik = new RibbonPage("İstatistik");
+        _pageYapayZeka = new RibbonPage("Yapay Zeka");
+
+        // Kütüphane sekmesi buton grupları
+        var grpIcerik = new RibbonPageGroup("İçerik İşlemleri");
+        var grpListe = new RibbonPageGroup("Liste");
+
+        var btnEkle = ButonOlustur("Ekle", GorunumYardimcisi.IkonEkle, new BarShortcut(Keys.Control | Keys.N), "Yeni içerik ekler (Ctrl+N)");
+        btnEkle.ItemClick += async (_, _) => await _kutuphaneGorunumu.YeniIcerikEkleAsync();
+
+        var btnDuzenle = ButonOlustur("Düzenle", GorunumYardimcisi.IkonDuzenle, new BarShortcut(Keys.F2), "Seçili içeriği düzenler (F2)");
+        btnDuzenle.ItemClick += async (_, _) => await _kutuphaneGorunumu.SeciliIcerigiDuzenleAsync();
+
+        // Del tuşu metin kutularıyla çakışmasın diye BarShortcut yerine grid/KeyDown içinde ele alınır.
+        var btnSil = ButonOlustur("Sil", GorunumYardimcisi.IkonSil, null, "Seçili içeriği siler (Del)");
+        btnSil.ItemClick += async (_, _) => await _kutuphaneGorunumu.SeciliIcerigiSilAsync();
+
+        var btnIlerleme = ButonOlustur("İlerlemeyi Güncelle", GorunumYardimcisi.IkonOnay, new BarShortcut(Keys.Control | Keys.U), "Seçili içeriğin ilerlemesini günceller (Ctrl+U)");
+        btnIlerleme.ItemClick += async (_, _) => await _kutuphaneGorunumu.SeciliIlerlemeyiGuncelleAsync();
+
+        var btnYenile = ButonOlustur("Yenile", GorunumYardimcisi.IkonYenile, new BarShortcut(Keys.F5), "İçerik listesini yeniler (F5)");
+        btnYenile.ItemClick += async (_, _) => await _kutuphaneGorunumu.ListeyiYenileAsync();
+
+        grpIcerik.ItemLinks.Add(btnEkle);
+        grpIcerik.ItemLinks.Add(btnDuzenle);
+        grpIcerik.ItemLinks.Add(btnSil);
+        grpIcerik.ItemLinks.Add(btnIlerleme);
+        grpListe.ItemLinks.Add(btnYenile);
+
+        _pageKutuphane.Groups.Add(grpIcerik);
+        _pageKutuphane.Groups.Add(grpListe);
+
+        _ribbon.Pages.AddRange([_pageKutuphane, _pageKesfet, _pageIstatistik, _pageYapayZeka]);
+        _ribbon.SelectedPage = _pageKutuphane;
+        _ribbon.SelectedPageChanged += Ribbon_SelectedPageChanged;
+
+        // Alt durum çubuğu
+        var statusBar = new RibbonStatusBar { Dock = DockStyle.Bottom, Ribbon = _ribbon };
+        _lblToplam = new BarStaticItem { Caption = "Toplam içerik: 0" };
+        _lblKaynak = new BarStaticItem
+        {
+            Caption = "Veriler TMDB (JustWatch) ve RAWG'den alınır",
+            Alignment = BarItemLinkAlignment.Right
+        };
+        _ribbon.Items.AddRange([_lblToplam, _lblKaynak]);
+        statusBar.ItemLinks.Add(_lblToplam);
+        statusBar.ItemLinks.Add(_lblKaynak);
+
+        // Orta ana alan
+        _icerikPaneli = new PanelControl
+        {
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyles.NoBorder
+        };
+
+        _kutuphaneGorunumu = new KutuphaneGorunumu(_servisler.IcerikServisi, _servisler.IncelemeServisi)
+        {
+            Dock = DockStyle.Fill
+        };
+        _kutuphaneGorunumu.ListeSayisiDegisti += Kutuphane_ListeSayisiDegisti;
+
+        _yakindaPaneli = YakindaPaneliOlustur();
+        _icerikPaneli.Controls.Add(_kutuphaneGorunumu);
+        _icerikPaneli.Controls.Add(_yakindaPaneli);
+
+        // Dock ekleme sırası: önce Fill, sonra Top ve Bottom.
+        Controls.Add(_icerikPaneli);
+        Controls.Add(statusBar);
+        Controls.Add(_ribbon);
+
+        Ribbon = _ribbon;
+        StatusBar = statusBar;
+        ((System.ComponentModel.ISupportInitialize)_ribbon).EndInit();
+
+        AktifGorunumuGuncelle();
+    }
+
+    private BarButtonItem ButonOlustur(string metin, string ikonAnahtari, BarShortcut? kisayol, string ipucu)
+    {
+        var item = new BarButtonItem(_ribbon.Manager, metin)
+        {
+            RibbonStyle = RibbonItemStyles.Large,
+            Hint = ipucu
+        };
+        item.ImageOptions.SvgImage = GorunumYardimcisi.IkonGetir(ikonAnahtari);
+        item.ImageOptions.SvgImageSize = new Size(28, 28);
+        if (kisayol is not null)
+            item.ItemShortcut = kisayol;
+        return item;
+    }
+
+    private PanelControl YakindaPaneliOlustur()
+    {
+        var panel = new PanelControl
+        {
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyles.NoBorder,
+            Visible = false
+        };
+
+        _lblYakinda = new LabelControl
+        {
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Text = "Yakında"
+        };
+        _lblYakinda.Appearance.Font = new Font(_lblYakinda.Appearance.Font.FontFamily, 14f, FontStyle.Regular);
+        _lblYakinda.Appearance.ForeColor = Color.Gray;
+        _lblYakinda.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        _lblYakinda.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+
+        panel.Controls.Add(_lblYakinda);
+        return panel;
+    }
+
+    private async void AnaForm_Shown(object? sender, EventArgs e)
+    {
+        await _kutuphaneGorunumu.BaslatAsync();
+    }
+
+    private void Ribbon_SelectedPageChanged(object? sender, EventArgs e)
+    {
+        AktifGorunumuGuncelle();
+    }
+
+    private void AktifGorunumuGuncelle()
+    {
+        bool kutuphaneAktif = _ribbon.SelectedPage == _pageKutuphane;
+        _kutuphaneGorunumu.Visible = kutuphaneAktif;
+        _yakindaPaneli.Visible = !kutuphaneAktif;
+
+        if (!kutuphaneAktif && _ribbon.SelectedPage is not null)
+            _lblYakinda.Text = $"{_ribbon.SelectedPage.Text} — Yakında";
+    }
+
+    private void Kutuphane_ListeSayisiDegisti(int gosterilen, int toplam)
+    {
+        _lblToplam.Caption = gosterilen == toplam
+            ? $"Toplam içerik: {toplam}"
+            : $"Gösterilen: {gosterilen} / Toplam: {toplam}";
+    }
+
+    protected override async void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        // Arama kutusu gibi bir metin alanı odaklıyken Del tuşu normal karakter silme işlevini yapar.
+        if (e.KeyCode == Keys.Delete && e.Modifiers == Keys.None && _ribbon.SelectedPage == _pageKutuphane)
+        {
+            if (ActiveControl is TextBoxBase or TextEdit)
+                return;
+
+            e.Handled = true;
+            await _kutuphaneGorunumu.SeciliIcerigiSilAsync();
+        }
+    }
+}
