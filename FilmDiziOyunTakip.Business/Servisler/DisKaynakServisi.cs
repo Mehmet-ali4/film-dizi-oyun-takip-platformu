@@ -40,6 +40,17 @@ public class DisKaynakServisi : ServisTabani, IDisKaynakServisi
     public Task<List<AramaSonucu>> OyunAraAsync(string sorgu) =>
         CalistirAsync(() => _rawgIstemcisi.AraAsync(sorgu));
 
+    public Task<List<PlatformBilgisi>> PlatformlariGetirAsync(AramaSonucu secim) => CalistirAsync(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(secim);
+        if (string.IsNullOrWhiteSpace(secim.DisId))
+            throw new IsKuraliHatasi("Platform bilgisi sorgulanacak içeriğin dış kaynak kimliği boş olamaz.");
+
+        var istemci = IstemciSec(secim.IcerikTipi);
+        string disId = DisIdNormalizeEt(secim.IcerikTipi, secim.DisId);
+        return await istemci.PlatformlariGetirAsync(disId);
+    });
+
     public Task<Icerik> KutuphaneyeAktarAsync(AramaSonucu secim) => CalistirAsync(async () =>
     {
         ArgumentNullException.ThrowIfNull(secim);

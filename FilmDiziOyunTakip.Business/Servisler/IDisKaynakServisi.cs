@@ -13,6 +13,9 @@ public interface IDisKaynakServisi
     Task<List<AramaSonucu>> FilmDiziAraAsync(string sorgu);
     Task<List<AramaSonucu>> OyunAraAsync(string sorgu);
 
+    /// <summary>Seçilen arama sonucunun platform/mağaza bilgilerini dış kaynaktan getirir.</summary>
+    Task<List<PlatformBilgisi>> PlatformlariGetirAsync(AramaSonucu secim);
+
     /// <summary>
     /// Seçilen arama sonucunun detay ve platformlarını çeker, uygun Film/Dizi/Oyun
     /// nesnesini oluşturur ve kütüphaneye ekler. Tekrar varsa IsKuraliHatasi fırlatır.
