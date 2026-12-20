@@ -58,6 +58,11 @@ public static class GorunumYardimcisi
         XtraMessageBox.Show(sahip, mesaj, "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
+    public static void BilgiGoster(IWin32Window? sahip, string mesaj)
+    {
+        XtraMessageBox.Show(sahip, mesaj, "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
     public static bool OnaySor(IWin32Window? sahip, string mesaj)
     {
         return XtraMessageBox.Show(

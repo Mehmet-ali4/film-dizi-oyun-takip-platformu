@@ -21,8 +21,15 @@ namespace FilmDiziOyunTakip.UI.Gorunumler;
 /// </summary>
 public sealed class KutuphaneGorunumu : XtraUserControl
 {
+    /// <summary>
+    /// ImageComboBoxEdit'te Value=null bazı DevExpress sürümlerinde "seçim yok" ile
+    /// karışabildiği için "Tümü" seçeneğinde açık bir sentinel değer kullanılır.
+    /// </summary>
+    public const string TumuDegeri = "__TUMU__";
+
     private readonly IIcerikServisi _icerikServisi;
     private readonly IIncelemeServisi _incelemeServisi;
+    private readonly IDisKaynakServisi? _disKaynakServisi;
 
     private bool _filtrelerYukleniyor;
 
@@ -36,10 +43,14 @@ public sealed class KutuphaneGorunumu : XtraUserControl
     private GridControl _grid = null!;
     private GridView _gridView = null!;
 
-    public KutuphaneGorunumu(IIcerikServisi icerikServisi, IIncelemeServisi incelemeServisi)
+    public KutuphaneGorunumu(
+        IIcerikServisi icerikServisi,
+        IIncelemeServisi incelemeServisi,
+        IDisKaynakServisi? disKaynakServisi = null)
     {
         _icerikServisi = icerikServisi ?? throw new ArgumentNullException(nameof(icerikServisi));
         _incelemeServisi = incelemeServisi ?? throw new ArgumentNullException(nameof(incelemeServisi));
+        _disKaynakServisi = disKaynakServisi;
 
         ArayuzuOlustur();
     }
@@ -197,30 +208,30 @@ public sealed class KutuphaneGorunumu : XtraUserControl
         try
         {
             _cmbTip.Properties.Items.Clear();
-            _cmbTip.Properties.Items.Add(new ImageComboBoxItem("Tümü", null));
+            _cmbTip.Properties.Items.Add(new ImageComboBoxItem("Tümü", TumuDegeri));
             foreach (var tip in Enum.GetValues<IcerikTipi>())
                 _cmbTip.Properties.Items.Add(new ImageComboBoxItem(GorunumYardimcisi.TipMetni(tip), tip));
-            _cmbTip.SelectedIndex = 0;
+            ComboTumuSec(_cmbTip);
 
             _cmbDurum.Properties.Items.Clear();
-            _cmbDurum.Properties.Items.Add(new ImageComboBoxItem("Tümü", null));
+            _cmbDurum.Properties.Items.Add(new ImageComboBoxItem("Tümü", TumuDegeri));
             foreach (var durum in Enum.GetValues<IzlemeDurumu>())
                 _cmbDurum.Properties.Items.Add(new ImageComboBoxItem(GorunumYardimcisi.DurumMetni(durum), durum));
-            _cmbDurum.SelectedIndex = 0;
+            ComboTumuSec(_cmbDurum);
 
             var turler = await _icerikServisi.TurleriListeleAsync();
             _cmbTur.Properties.Items.Clear();
-            _cmbTur.Properties.Items.Add(new ImageComboBoxItem("Tümü", null));
+            _cmbTur.Properties.Items.Add(new ImageComboBoxItem("Tümü", TumuDegeri));
             foreach (var tur in turler)
                 _cmbTur.Properties.Items.Add(new ImageComboBoxItem(tur.Ad, tur.Id));
-            _cmbTur.SelectedIndex = 0;
+            ComboTumuSec(_cmbTur);
 
             var platformlar = await _icerikServisi.PlatformlariListeleAsync();
             _cmbPlatform.Properties.Items.Clear();
-            _cmbPlatform.Properties.Items.Add(new ImageComboBoxItem("Tümü", null));
+            _cmbPlatform.Properties.Items.Add(new ImageComboBoxItem("Tümü", TumuDegeri));
             foreach (var platform in platformlar)
                 _cmbPlatform.Properties.Items.Add(new ImageComboBoxItem(platform.Ad, platform.Id));
-            _cmbPlatform.SelectedIndex = 0;
+            ComboTumuSec(_cmbPlatform);
         }
         catch (ServisHatasi ex)
         {
@@ -230,6 +241,12 @@ public sealed class KutuphaneGorunumu : XtraUserControl
         {
             _filtrelerYukleniyor = false;
         }
+    }
+
+    private static void ComboTumuSec(ImageComboBoxEdit combo)
+    {
+        combo.EditValue = TumuDegeri;
+        combo.SelectedIndex = 0;
     }
 
     /// <summary>Aktif filtre ve aramaya göre listeyi servis üzerinden yeniden çeker.</summary>
@@ -343,15 +360,54 @@ public sealed class KutuphaneGorunumu : XtraUserControl
         }
     }
 
+    public async Task SeciliPlatformlariYenileAsync(bool zorla = false)
+    {
+        if (_disKaynakServisi is null)
+        {
+            GorunumYardimcisi.HataGoster(this, "Dış kaynak servisi bağlı değil.");
+            return;
+        }
+
+        if (SeciliIcerikId is not int id)
+        {
+            GorunumYardimcisi.HataGoster(this, "Lütfen platformlarını yenilemek için bir içerik seçin.");
+            return;
+        }
+
+        try
+        {
+            if (zorla)
+            {
+                await _disKaynakServisi.PlatformlariZorlaYenileAsync(id);
+                await ListeyiYenileAsync(id);
+                GorunumYardimcisi.BilgiGoster(this, "Platform bilgileri dış kaynaktan yenilendi.");
+            }
+            else
+            {
+                bool yenilendi = await _disKaynakServisi.GerekirsePlatformlariYenileAsync(id);
+                await ListeyiYenileAsync(id);
+                GorunumYardimcisi.BilgiGoster(
+                    this,
+                    yenilendi
+                        ? "Platform bilgileri güncellendi."
+                        : "Platform bilgileri güncel (son 7 gün içinde kontrol edildi). Gerekirse \"Zorla Yenile\"yi kullanın.");
+            }
+        }
+        catch (ServisHatasi ex)
+        {
+            GorunumYardimcisi.HataGoster(this, ex.Message);
+        }
+    }
+
     public void FiltreleriTemizle()
     {
         _filtrelerYukleniyor = true;
         try
         {
-            _cmbTip.SelectedIndex = 0;
-            _cmbDurum.SelectedIndex = 0;
-            _cmbTur.SelectedIndex = 0;
-            _cmbPlatform.SelectedIndex = 0;
+            ComboTumuSec(_cmbTip);
+            ComboTumuSec(_cmbDurum);
+            ComboTumuSec(_cmbTur);
+            ComboTumuSec(_cmbPlatform);
             _txtArama.Text = string.Empty;
         }
         finally
