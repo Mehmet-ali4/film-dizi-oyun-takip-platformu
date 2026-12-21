@@ -55,14 +55,17 @@ public class GeminiServisi : YapayZekaServisiTabani
             }
         };
 
-        using var istek = new HttpRequestMessage(HttpMethod.Post, url)
+        string govdeJson = JsonSerializer.Serialize(govdeNesnesi);
+        using var json = await JsonGonderAsync(() =>
         {
-            Content = new StringContent(JsonSerializer.Serialize(govdeNesnesi), Encoding.UTF8, "application/json")
-        };
-        istek.Headers.Add("x-goog-api-key", _apiKey);
-        istek.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-        using var json = await JsonGonderAsync(istek, SaglayiciAdi);
+            var istek = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(govdeJson, Encoding.UTF8, "application/json")
+            };
+            istek.Headers.Add("x-goog-api-key", _apiKey);
+            istek.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            return istek;
+        }, SaglayiciAdi);
 
         if (!json.RootElement.TryGetProperty("candidates", out var adaylar)
             || adaylar.ValueKind != JsonValueKind.Array

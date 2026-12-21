@@ -74,5 +74,8 @@ public static class YapayZekaServisSecici
 
         public Task<List<Icerik>> DogalDilIleAraAsync(string kullaniciSorgusu) =>
             GercekGetir().DogalDilIleAraAsync(kullaniciSorgusu);
+
+        public Task<DogalDilAramaSonucu> DogalDilIleDetayliAraAsync(string kullaniciSorgusu) =>
+            GercekGetir().DogalDilIleDetayliAraAsync(kullaniciSorgusu);
     }
 }

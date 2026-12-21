@@ -17,4 +17,10 @@ public interface IYapayZekaServisi
 
     /// <summary>Doğal dil sorgusunu filtreye çevirip kendi veritabanımızda sorgular.</summary>
     Task<List<Icerik>> DogalDilIleAraAsync(string kullaniciSorgusu);
+
+    /// <summary>
+    /// Doğal dil sorgusunu tek AI çağrısıyla çözer; hem anlaşılan filtreyi
+    /// hem veritabanından gelen sonuçları birlikte döndürür.
+    /// </summary>
+    Task<DogalDilAramaSonucu> DogalDilIleDetayliAraAsync(string kullaniciSorgusu);
 }

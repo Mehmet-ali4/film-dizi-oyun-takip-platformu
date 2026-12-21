@@ -15,6 +15,12 @@ namespace FilmDiziOyunTakip.Business.YapayZeka;
 public abstract class YapayZekaServisiTabani : ServisTabani, IYapayZekaServisi
 {
     private static readonly TimeSpan VarsayilanZamanAsimi = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan[] YenidenDenemeBeklemeleri =
+    [
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(4)
+    ];
 
     protected readonly HttpClient Http;
     private readonly IIcerikServisi _icerikServisi;
@@ -65,7 +71,13 @@ public abstract class YapayZekaServisiTabani : ServisTabani, IYapayZekaServisi
         return AiCiktiAyristirici.AramaFiltresiAyristir(hamYanit, turler, platformlar);
     });
 
-    public Task<List<Icerik>> DogalDilIleAraAsync(string kullaniciSorgusu) => CalistirAsync(async () =>
+    public async Task<List<Icerik>> DogalDilIleAraAsync(string kullaniciSorgusu)
+    {
+        var detay = await DogalDilIleDetayliAraAsync(kullaniciSorgusu);
+        return detay.Sonuclar;
+    }
+
+    public Task<DogalDilAramaSonucu> DogalDilIleDetayliAraAsync(string kullaniciSorgusu) => CalistirAsync(async () =>
     {
         var filtre = await DogalDilFiltresiCozumleAsync(kullaniciSorgusu);
 
@@ -85,81 +97,102 @@ public abstract class YapayZekaServisiTabani : ServisTabani, IYapayZekaServisi
 
         // Sonuç her zaman kendi veritabanımızdan gelir; AI yalnızca filtreyi çözer.
         var adaylar = await _icerikServisi.FiltreleAsync(filtre.Durum, filtre.Tip, turId, platformId);
-        return EkFiltreleriUygula(adaylar, filtre);
+        return new DogalDilAramaSonucu
+        {
+            Filtre = filtre,
+            Sonuclar = EkFiltreleriUygula(adaylar, filtre)
+        };
     });
 
     /// <summary>Sağlayıcıya özel HTTP çağrısını yapar ve üretilen metni döner.</summary>
     protected abstract Task<string> MetinUretAsync(string sistemTalimati, string kullaniciMesaji);
 
-    protected async Task<JsonDocument> JsonGonderAsync(HttpRequestMessage istek, string saglayiciAdi)
+    /// <summary>
+    /// İsteği gönderir; HTTP 429 ve 503 için artan beklemeyle (1, 2, 4 sn) en fazla 3 kez yeniden dener.
+    /// Her denemede yeni HttpRequestMessage üretildiği için fabrika metodu alır.
+    /// </summary>
+    protected async Task<JsonDocument> JsonGonderAsync(Func<HttpRequestMessage> istekOlusturucu, string saglayiciAdi)
     {
-        using var cts = new CancellationTokenSource(_zamanAsimi);
-        HttpResponseMessage yanit;
+        for (int deneme = 0; ; deneme++)
+        {
+            using var istek = istekOlusturucu();
+            using var cts = new CancellationTokenSource(_zamanAsimi);
+            HttpResponseMessage yanit;
 
-        try
-        {
-            yanit = await Http.SendAsync(istek, cts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            throw new YapayZekaHatasi($"{saglayiciAdi} isteği zaman aşımına uğradı. İnternet bağlantınızı kontrol edin.");
-        }
-        catch (TimeoutException)
-        {
-            throw new YapayZekaHatasi($"{saglayiciAdi} isteği zaman aşımına uğradı. İnternet bağlantınızı kontrol edin.");
-        }
-        catch (HttpRequestException)
-        {
-            throw new YapayZekaHatasi($"{saglayiciAdi} servisine bağlanılamadı. İnternet bağlantınızı kontrol edin.");
-        }
-
-        using (yanit)
-        {
-            if (!yanit.IsSuccessStatusCode)
-            {
-                string mesaj = yanit.StatusCode switch
-                {
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                        $"{saglayiciAdi} kimlik doğrulaması başarısız. Lütfen appsettings.json içindeki AI anahtarınızı kontrol edin.",
-                    HttpStatusCode.NotFound =>
-                        $"{saglayiciAdi} modeli veya uç noktası bulunamadı. Lütfen appsettings.json içindeki 'Ai:Model' ayarını kontrol edin.",
-                    (HttpStatusCode)429 =>
-                        $"{saglayiciAdi} istek sınırı aşıldı. Lütfen biraz bekleyip tekrar deneyin.",
-                    _ =>
-                        $"{saglayiciAdi} servisi hatası (HTTP {(int)yanit.StatusCode})."
-                };
-
-                throw new YapayZekaHatasi(mesaj, yanit.StatusCode);
-            }
-
-            string govde;
             try
             {
-                govde = await yanit.Content.ReadAsStringAsync(cts.Token);
+                yanit = await Http.SendAsync(istek, cts.Token);
             }
             catch (OperationCanceledException)
             {
-                throw new YapayZekaHatasi($"{saglayiciAdi} yanıtı okunurken zaman aşımına uğradı.");
+                throw new YapayZekaHatasi($"{saglayiciAdi} isteği zaman aşımına uğradı. İnternet bağlantınızı kontrol edin.");
+            }
+            catch (TimeoutException)
+            {
+                throw new YapayZekaHatasi($"{saglayiciAdi} isteği zaman aşımına uğradı. İnternet bağlantınızı kontrol edin.");
             }
             catch (HttpRequestException)
             {
-                throw new YapayZekaHatasi($"{saglayiciAdi} yanıtı alınırken bağlantı kesildi.");
+                throw new YapayZekaHatasi($"{saglayiciAdi} servisine bağlanılamadı. İnternet bağlantınızı kontrol edin.");
             }
 
-            try
+            using (yanit)
             {
-                var dokuman = JsonDocument.Parse(govde);
-                if (dokuman.RootElement.ValueKind != JsonValueKind.Object)
+                if (!yanit.IsSuccessStatusCode)
                 {
-                    dokuman.Dispose();
-                    throw new YapayZekaHatasi($"{saglayiciAdi} servisinden geçersiz (bozuk JSON) yanıt geldi.");
+                    bool yenidenDenenebilir = yanit.StatusCode is HttpStatusCode.ServiceUnavailable or (HttpStatusCode)429;
+                    if (yenidenDenenebilir && deneme < YenidenDenemeBeklemeleri.Length)
+                    {
+                        await Task.Delay(YenidenDenemeBeklemeleri[deneme]);
+                        continue;
+                    }
+
+                    string mesaj = yanit.StatusCode switch
+                    {
+                        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
+                            $"{saglayiciAdi} kimlik doğrulaması başarısız. Lütfen appsettings.json içindeki AI anahtarınızı kontrol edin.",
+                        HttpStatusCode.NotFound =>
+                            $"{saglayiciAdi} modeli veya uç noktası bulunamadı. Lütfen appsettings.json içindeki 'Ai:Model' ayarını kontrol edin.",
+                        (HttpStatusCode)429 =>
+                            $"{saglayiciAdi} istek sınırı aşıldı. Lütfen biraz bekleyip tekrar deneyin. Servis şu an yoğun, birkaç dakika sonra tekrar deneyin.",
+                        HttpStatusCode.ServiceUnavailable =>
+                            $"{saglayiciAdi} servisi hatası (HTTP 503). Servis şu an yoğun, birkaç dakika sonra tekrar deneyin.",
+                        _ =>
+                            $"{saglayiciAdi} servisi hatası (HTTP {(int)yanit.StatusCode})."
+                    };
+
+                    throw new YapayZekaHatasi(mesaj, yanit.StatusCode);
                 }
 
-                return dokuman;
-            }
-            catch (JsonException)
-            {
-                throw new YapayZekaHatasi($"{saglayiciAdi} servisinden geçersiz (bozuk JSON) yanıt geldi.");
+                string govde;
+                try
+                {
+                    govde = await yanit.Content.ReadAsStringAsync(cts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw new YapayZekaHatasi($"{saglayiciAdi} yanıtı okunurken zaman aşımına uğradı.");
+                }
+                catch (HttpRequestException)
+                {
+                    throw new YapayZekaHatasi($"{saglayiciAdi} yanıtı alınırken bağlantı kesildi.");
+                }
+
+                try
+                {
+                    var dokuman = JsonDocument.Parse(govde);
+                    if (dokuman.RootElement.ValueKind != JsonValueKind.Object)
+                    {
+                        dokuman.Dispose();
+                        throw new YapayZekaHatasi($"{saglayiciAdi} servisinden geçersiz (bozuk JSON) yanıt geldi.");
+                    }
+
+                    return dokuman;
+                }
+                catch (JsonException)
+                {
+                    throw new YapayZekaHatasi($"{saglayiciAdi} servisinden geçersiz (bozuk JSON) yanıt geldi.");
+                }
             }
         }
     }

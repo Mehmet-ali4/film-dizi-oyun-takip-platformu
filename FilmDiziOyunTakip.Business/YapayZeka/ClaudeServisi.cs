@@ -50,15 +50,18 @@ public class ClaudeServisi : YapayZekaServisiTabani
             }
         };
 
-        using var istek = new HttpRequestMessage(HttpMethod.Post, EndpointUrl)
+        string govdeJson = JsonSerializer.Serialize(govdeNesnesi);
+        using var json = await JsonGonderAsync(() =>
         {
-            Content = new StringContent(JsonSerializer.Serialize(govdeNesnesi), Encoding.UTF8, "application/json")
-        };
-        istek.Headers.Add("x-api-key", _apiKey);
-        istek.Headers.Add("anthropic-version", AnthropicVersiyon);
-        istek.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-        using var json = await JsonGonderAsync(istek, SaglayiciAdi);
+            var istek = new HttpRequestMessage(HttpMethod.Post, EndpointUrl)
+            {
+                Content = new StringContent(govdeJson, Encoding.UTF8, "application/json")
+            };
+            istek.Headers.Add("x-api-key", _apiKey);
+            istek.Headers.Add("anthropic-version", AnthropicVersiyon);
+            istek.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            return istek;
+        }, SaglayiciAdi);
 
         if (!json.RootElement.TryGetProperty("content", out var bloklar)
             || bloklar.ValueKind != JsonValueKind.Array)
