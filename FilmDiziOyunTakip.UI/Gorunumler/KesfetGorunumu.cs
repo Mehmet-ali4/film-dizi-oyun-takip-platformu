@@ -337,6 +337,22 @@ public sealed class KesfetGorunumu : XtraUserControl
         return panel;
     }
 
+    /// <summary>
+    /// Başka bir ekrandan (örn. Yapay Zeka önerileri) gelen başlığı arama kutusuna
+    /// yazar, tipe uygun kaynağı seçer ve aramayı başlatır.
+    /// </summary>
+    public async Task AramaKutusunaYazVeAraAsync(string sorgu, IcerikTipi tip)
+    {
+        if (string.IsNullOrWhiteSpace(sorgu))
+            return;
+
+        string kaynak = tip == IcerikTipi.Oyun ? "RAWG" : "TMDB";
+        _cmbKaynak.EditValue = kaynak;
+        _cmbKaynak.SelectedIndex = tip == IcerikTipi.Oyun ? 1 : 0;
+        _txtArama.Text = sorgu.Trim();
+        await AraAsync();
+    }
+
     public async Task AraAsync()
     {
         if (_islemSuruyor)

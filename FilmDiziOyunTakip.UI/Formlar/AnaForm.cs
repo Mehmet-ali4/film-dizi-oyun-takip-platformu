@@ -28,8 +28,7 @@ public sealed class AnaForm : RibbonForm
     private KutuphaneGorunumu _kutuphaneGorunumu = null!;
     private KesfetGorunumu _kesfetGorunumu = null!;
     private IstatistikGorunumu _istatistikGorunumu = null!;
-    private PanelControl _yakindaPaneli = null!;
-    private LabelControl _lblYakinda = null!;
+    private YapayZekaGorunumu _yapayZekaGorunumu = null!;
 
     private BarStaticItem _lblToplam = null!;
     private BarStaticItem _lblKaynak = null!;
@@ -68,6 +67,7 @@ public sealed class AnaForm : RibbonForm
         var grpIcerik = new RibbonPageGroup("İçerik İşlemleri");
         var grpListe = new RibbonPageGroup("Liste");
         var grpPlatform = new RibbonPageGroup("Platform");
+        var grpListeler = new RibbonPageGroup("Listeler");
 
         var btnEkle = ButonOlustur("Ekle", GorunumYardimcisi.IkonEkle, new BarShortcut(Keys.Control | Keys.N), "Yeni içerik ekler (Ctrl+N)");
         btnEkle.ItemClick += async (_, _) => await _kutuphaneGorunumu.YeniIcerikEkleAsync();
@@ -82,6 +82,9 @@ public sealed class AnaForm : RibbonForm
         var btnIlerleme = ButonOlustur("İlerlemeyi Güncelle", GorunumYardimcisi.IkonOnay, new BarShortcut(Keys.Control | Keys.U), "Seçili içeriğin ilerlemesini günceller (Ctrl+U)");
         btnIlerleme.ItemClick += async (_, _) => await _kutuphaneGorunumu.SeciliIlerlemeyiGuncelleAsync();
 
+        var btnIncelemeler = ButonOlustur("İncelemeler", GorunumYardimcisi.IkonDuzenle, new BarShortcut(Keys.Control | Keys.I), "Seçili içeriğin puan ve incelemelerini açar (Ctrl+I)");
+        btnIncelemeler.ItemClick += async (_, _) => await _kutuphaneGorunumu.SeciliIncelemeleriAcAsync();
+
         var btnYenile = ButonOlustur("Yenile", GorunumYardimcisi.IkonYenile, new BarShortcut(Keys.F5), "İçerik listesini yeniler (F5)");
         btnYenile.ItemClick += async (_, _) => await _kutuphaneGorunumu.ListeyiYenileAsync();
 
@@ -91,17 +94,27 @@ public sealed class AnaForm : RibbonForm
         var btnPlatformZorla = ButonOlustur("Zorla Yenile", GorunumYardimcisi.IkonYenile, null, "Önbellek süresine bakmadan seçili içeriğin platform bilgisini günceller");
         btnPlatformZorla.ItemClick += async (_, _) => await _kutuphaneGorunumu.SeciliPlatformlariYenileAsync(zorla: true);
 
+        var btnListeyeEkle = ButonOlustur("Listeye Ekle", GorunumYardimcisi.IkonEkle, null, "Seçili içeriği özel bir listeye ekler");
+        btnListeyeEkle.ItemClick += (_, _) => _kutuphaneGorunumu.SeciliIcerigiListeyeEkle();
+
+        var btnListeleriYonet = ButonOlustur("Listeleri Yönet", GorunumYardimcisi.IkonDuzenle, null, "Özel listeleri ve içeriklerini yönetir");
+        btnListeleriYonet.ItemClick += (_, _) => _kutuphaneGorunumu.ListeleriYonetAc();
+
         grpIcerik.ItemLinks.Add(btnEkle);
         grpIcerik.ItemLinks.Add(btnDuzenle);
         grpIcerik.ItemLinks.Add(btnSil);
         grpIcerik.ItemLinks.Add(btnIlerleme);
+        grpIcerik.ItemLinks.Add(btnIncelemeler);
         grpListe.ItemLinks.Add(btnYenile);
         grpPlatform.ItemLinks.Add(btnPlatformYenile);
         grpPlatform.ItemLinks.Add(btnPlatformZorla);
+        grpListeler.ItemLinks.Add(btnListeyeEkle);
+        grpListeler.ItemLinks.Add(btnListeleriYonet);
 
         _pageKutuphane.Groups.Add(grpIcerik);
         _pageKutuphane.Groups.Add(grpListe);
         _pageKutuphane.Groups.Add(grpPlatform);
+        _pageKutuphane.Groups.Add(grpListeler);
 
         _ribbon.Pages.AddRange([_pageKutuphane, _pageKesfet, _pageIstatistik, _pageYapayZeka]);
         _ribbon.SelectedPage = _pageKutuphane;
@@ -129,7 +142,8 @@ public sealed class AnaForm : RibbonForm
         _kutuphaneGorunumu = new KutuphaneGorunumu(
             _servisler.IcerikServisi,
             _servisler.IncelemeServisi,
-            _servisler.DisKaynakServisi)
+            _servisler.DisKaynakServisi,
+            _servisler.ListeServisi)
         {
             Dock = DockStyle.Fill
         };
@@ -150,11 +164,22 @@ public sealed class AnaForm : RibbonForm
             Visible = false
         };
 
-        _yakindaPaneli = YakindaPaneliOlustur();
+        _yapayZekaGorunumu = new YapayZekaGorunumu(_servisler.YapayZekaServisi)
+        {
+            Dock = DockStyle.Fill,
+            Visible = false
+        };
+        // Observer: Yapay Zeka ekranı Keşfet ekranını tanımaz; olay üzerinden arama aktarılır.
+        _yapayZekaGorunumu.KesfetteAraIstendi += async (baslik, tip) =>
+        {
+            _ribbon.SelectedPage = _pageKesfet;
+            await _kesfetGorunumu.AramaKutusunaYazVeAraAsync(baslik, tip);
+        };
+
         _icerikPaneli.Controls.Add(_kutuphaneGorunumu);
         _icerikPaneli.Controls.Add(_kesfetGorunumu);
         _icerikPaneli.Controls.Add(_istatistikGorunumu);
-        _icerikPaneli.Controls.Add(_yakindaPaneli);
+        _icerikPaneli.Controls.Add(_yapayZekaGorunumu);
 
         // Dock ekleme sırası: önce Fill, sonra Top ve Bottom.
         Controls.Add(_icerikPaneli);
@@ -182,30 +207,6 @@ public sealed class AnaForm : RibbonForm
         return item;
     }
 
-    private PanelControl YakindaPaneliOlustur()
-    {
-        var panel = new PanelControl
-        {
-            Dock = DockStyle.Fill,
-            BorderStyle = BorderStyles.NoBorder,
-            Visible = false
-        };
-
-        _lblYakinda = new LabelControl
-        {
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None,
-            Text = "Yakında"
-        };
-        _lblYakinda.Appearance.Font = new Font(_lblYakinda.Appearance.Font.FontFamily, 14f, FontStyle.Regular);
-        _lblYakinda.Appearance.ForeColor = Color.Gray;
-        _lblYakinda.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
-        _lblYakinda.Appearance.TextOptions.VAlignment = VertAlignment.Center;
-
-        panel.Controls.Add(_lblYakinda);
-        return panel;
-    }
-
     private async void AnaForm_Shown(object? sender, EventArgs e)
     {
         await _kutuphaneGorunumu.BaslatAsync();
@@ -222,18 +223,10 @@ public sealed class AnaForm : RibbonForm
 
     private void AktifGorunumuGuncelle()
     {
-        bool kutuphaneAktif = _ribbon.SelectedPage == _pageKutuphane;
-        bool kesfetAktif = _ribbon.SelectedPage == _pageKesfet;
-        bool istatistikAktif = _ribbon.SelectedPage == _pageIstatistik;
-        bool yakindaAktif = !kutuphaneAktif && !kesfetAktif && !istatistikAktif;
-
-        _kutuphaneGorunumu.Visible = kutuphaneAktif;
-        _kesfetGorunumu.Visible = kesfetAktif;
-        _istatistikGorunumu.Visible = istatistikAktif;
-        _yakindaPaneli.Visible = yakindaAktif;
-
-        if (yakindaAktif && _ribbon.SelectedPage is not null)
-            _lblYakinda.Text = $"{_ribbon.SelectedPage.Text} — Yakında";
+        _kutuphaneGorunumu.Visible = _ribbon.SelectedPage == _pageKutuphane;
+        _kesfetGorunumu.Visible = _ribbon.SelectedPage == _pageKesfet;
+        _istatistikGorunumu.Visible = _ribbon.SelectedPage == _pageIstatistik;
+        _yapayZekaGorunumu.Visible = _ribbon.SelectedPage == _pageYapayZeka;
     }
 
     private void Kutuphane_ListeSayisiDegisti(int gosterilen, int toplam)

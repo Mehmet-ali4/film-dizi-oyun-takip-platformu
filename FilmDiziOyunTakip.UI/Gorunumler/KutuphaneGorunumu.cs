@@ -30,6 +30,7 @@ public sealed class KutuphaneGorunumu : XtraUserControl
     private readonly IIcerikServisi _icerikServisi;
     private readonly IIncelemeServisi _incelemeServisi;
     private readonly IDisKaynakServisi? _disKaynakServisi;
+    private readonly IListeServisi? _listeServisi;
 
     private bool _filtrelerYukleniyor;
 
@@ -46,11 +47,13 @@ public sealed class KutuphaneGorunumu : XtraUserControl
     public KutuphaneGorunumu(
         IIcerikServisi icerikServisi,
         IIncelemeServisi incelemeServisi,
-        IDisKaynakServisi? disKaynakServisi = null)
+        IDisKaynakServisi? disKaynakServisi = null,
+        IListeServisi? listeServisi = null)
     {
         _icerikServisi = icerikServisi ?? throw new ArgumentNullException(nameof(icerikServisi));
         _incelemeServisi = incelemeServisi ?? throw new ArgumentNullException(nameof(incelemeServisi));
         _disKaynakServisi = disKaynakServisi;
+        _listeServisi = listeServisi;
 
         ArayuzuOlustur();
     }
@@ -358,6 +361,52 @@ public sealed class KutuphaneGorunumu : XtraUserControl
         {
             GorunumYardimcisi.HataGoster(this, ex.Message);
         }
+    }
+
+    public async Task SeciliIncelemeleriAcAsync()
+    {
+        if (_gridView.GetFocusedRow() is not IcerikListeSatiri satir)
+        {
+            GorunumYardimcisi.HataGoster(this, "Lütfen incelemelerini görmek için bir içerik seçin.");
+            return;
+        }
+
+        using var form = new IncelemelerFormu(_incelemeServisi, satir.Id, satir.Baslik);
+        form.ShowDialog(FindForm());
+
+        // İnceleme eklenip/silindiyse ortalama puanı güncellemek için listeyi tazele.
+        if (form.DegisiklikOldu)
+            await ListeyiYenileAsync(satir.Id);
+    }
+
+    public void SeciliIcerigiListeyeEkle()
+    {
+        if (_listeServisi is null)
+        {
+            GorunumYardimcisi.HataGoster(this, "Liste servisi bağlı değil.");
+            return;
+        }
+
+        if (_gridView.GetFocusedRow() is not IcerikListeSatiri satir)
+        {
+            GorunumYardimcisi.HataGoster(this, "Lütfen listeye eklemek için bir içerik seçin.");
+            return;
+        }
+
+        using var form = new ListeyeEkleFormu(_listeServisi, satir.Id, satir.Baslik);
+        form.ShowDialog(FindForm());
+    }
+
+    public void ListeleriYonetAc()
+    {
+        if (_listeServisi is null)
+        {
+            GorunumYardimcisi.HataGoster(this, "Liste servisi bağlı değil.");
+            return;
+        }
+
+        using var form = new ListeleriYonetFormu(_listeServisi);
+        form.ShowDialog(FindForm());
     }
 
     public async Task SeciliPlatformlariYenileAsync(bool zorla = false)
