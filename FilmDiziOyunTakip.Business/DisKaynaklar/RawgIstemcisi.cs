@@ -57,6 +57,31 @@ public partial class RawgIstemcisi : DisKaynakIstemciTabani, IDisKaynakIstemcisi
 
         string key = AnahtarAl();
         string url = $"{TabanUrl}/games?key={Uri.EscapeDataString(key)}&search={Uri.EscapeDataString(sorgu.Trim())}&page_size=15";
+        return await OyunListesiGetirAsync(url);
+    }
+
+    public async Task<List<AramaSonucu>> ListeGetirAsync(KesfetKategorisi kategori)
+    {
+        if (kategori is KesfetKategorisi.Filmler or KesfetKategorisi.Diziler)
+            return [];
+
+        string key = Uri.EscapeDataString(AnahtarAl());
+        string url = kategori switch
+        {
+            KesfetKategorisi.EnYuksekPuanli =>
+                $"{TabanUrl}/games?key={key}&ordering=-rating&page_size=15",
+            KesfetKategorisi.YakindaCikacaklar =>
+                $"{TabanUrl}/games?key={key}&dates={DateTime.Today:yyyy-MM-dd},{DateTime.Today.AddDays(180):yyyy-MM-dd}&ordering=-added&page_size=15",
+            // Populer, Tumu, Oyunlar, TrendOlanlar: kullanıcıların en çok eklediği popüler oyunlar.
+            _ =>
+                $"{TabanUrl}/games?key={key}&ordering=-added&page_size=15"
+        };
+
+        return await OyunListesiGetirAsync(url);
+    }
+
+    private async Task<List<AramaSonucu>> OyunListesiGetirAsync(string url)
+    {
         using var istek = IstekOlustur(url);
         using var json = await JsonGetirAsync(istek, KaynakAdi);
 
@@ -71,6 +96,7 @@ public partial class RawgIstemcisi : DisKaynakIstemciTabani, IDisKaynakIstemcisi
             if (id is null || string.IsNullOrWhiteSpace(baslik))
                 continue;
 
+            double? puan = OndalikOku(oge, "rating");
             sonuclar.Add(new AramaSonucu
             {
                 DisId = $"rawg:{id}",
@@ -78,6 +104,8 @@ public partial class RawgIstemcisi : DisKaynakIstemciTabani, IDisKaynakIstemcisi
                 Yil = TarihtenYilOku(MetinOku(oge, "released")),
                 PosterUrl = MetinOku(oge, "background_image"),
                 IcerikTipi = IcerikTipi.Oyun,
+                Puan = puan > 0 ? Math.Round(puan.Value, 1) : null,
+                PuanKaynagi = puan > 0 ? KaynakAdi : null,
                 Turler = TurAdlariniOku(oge)
             });
         }
@@ -104,6 +132,7 @@ public partial class RawgIstemcisi : DisKaynakIstemciTabani, IDisKaynakIstemcisi
             ozet = HtmlEtiketleriniTemizle(MetinOku(kok, "description"));
 
         int? oynanisSaati = TamSayiOku(kok, "playtime");
+        double? puan = OndalikOku(kok, "rating");
 
         return new DisIcerikDetayi
         {
@@ -113,6 +142,8 @@ public partial class RawgIstemcisi : DisKaynakIstemciTabani, IDisKaynakIstemcisi
             PosterUrl = MetinOku(kok, "background_image"),
             Ozet = ozet,
             IcerikTipi = IcerikTipi.Oyun,
+            Puan = puan > 0 ? Math.Round(puan.Value, 1) : null,
+            PuanKaynagi = puan > 0 ? KaynakAdi : null,
             Turler = TurAdlariniOku(kok),
             HedefSaat = oynanisSaati > 0 ? oynanisSaati : null
         };
@@ -211,6 +242,13 @@ public partial class RawgIstemcisi : DisKaynakIstemciTabani, IDisKaynakIstemcisi
         }
 
         return sonuc;
+    }
+
+    public Task<List<ToplulukYorumu>> YorumlariGetirAsync(string disId)
+    {
+        // RAWG resmi OpenAPI şemasında metin tabanlı kullanıcı yorumu uç noktası (/games/{id}/reviews)
+        // bulunmadığı için ağ isteği yapmadan boş liste döner.
+        return Task.FromResult(new List<ToplulukYorumu>());
     }
 
     private string AnahtarAl()

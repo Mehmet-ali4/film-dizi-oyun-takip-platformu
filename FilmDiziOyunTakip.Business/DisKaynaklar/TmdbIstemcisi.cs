@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using FilmDiziOyunTakip.Business.Hatalar;
@@ -72,29 +73,120 @@ public class TmdbIstemcisi : DisKaynakIstemciTabani, IDisKaynakIstemcisi
             if (medyaTipi is not ("movie" or "tv"))
                 continue; // Kişi (person) vb. sonuçları atla.
 
-            int? id = TamSayiOku(oge, "id");
-            bool filmMi = medyaTipi == "movie";
-            string? baslik = filmMi
-                ? MetinOku(oge, "title") ?? MetinOku(oge, "original_title")
-                : MetinOku(oge, "name") ?? MetinOku(oge, "original_name");
-
-            if (id is null || string.IsNullOrWhiteSpace(baslik))
-                continue;
-
-            string? tarih = filmMi ? MetinOku(oge, "release_date") : MetinOku(oge, "first_air_date");
-            sonuclar.Add(new AramaSonucu
-            {
-                DisId = $"{medyaTipi}:{id}",
-                Baslik = baslik,
-                Yil = TarihtenYilOku(tarih),
-                PosterUrl = PosterUrlOlustur(MetinOku(oge, "poster_path")),
-                Ozet = MetinOku(oge, "overview"),
-                IcerikTipi = filmMi ? IcerikTipi.Film : IcerikTipi.Dizi,
-                Turler = TurIdleriniOku(oge)
-            });
+            var sonuc = AramaSonucuOku(oge, medyaTipi);
+            if (sonuc is not null)
+                sonuclar.Add(sonuc);
         }
 
         return sonuclar;
+    }
+
+    public async Task<List<AramaSonucu>> ListeGetirAsync(KesfetKategorisi kategori)
+    {
+        return kategori switch
+        {
+            KesfetKategorisi.Oyunlar => [],
+            KesfetKategorisi.TrendOlanlar => await CokluListeGetirAsync($"{TabanUrl}/trending/all/week?language=tr-TR&page=1"),
+            KesfetKategorisi.Filmler => await TekTipListeGetirAsync($"{TabanUrl}/movie/popular?language=tr-TR&page=1", "movie"),
+            KesfetKategorisi.Diziler => await TekTipListeGetirAsync($"{TabanUrl}/tv/popular?language=tr-TR&page=1", "tv"),
+            KesfetKategorisi.Populer or KesfetKategorisi.Tumu => await BirlestirVeKaristirAsync(
+                await TekTipListeGetirAsync($"{TabanUrl}/movie/popular?language=tr-TR&page=1", "movie"),
+                await TekTipListeGetirAsync($"{TabanUrl}/tv/popular?language=tr-TR&page=1", "tv")),
+            KesfetKategorisi.EnYuksekPuanli => await BirlestirVeKaristirAsync(
+                await TekTipListeGetirAsync($"{TabanUrl}/movie/top_rated?language=tr-TR&page=1", "movie"),
+                await TekTipListeGetirAsync($"{TabanUrl}/tv/top_rated?language=tr-TR&page=1", "tv")),
+            KesfetKategorisi.YakindaCikacaklar => await BirlestirVeKaristirAsync(
+                await TekTipListeGetirAsync($"{TabanUrl}/movie/upcoming?language=tr-TR&page=1&region=TR", "movie"),
+                await TekTipListeGetirAsync($"{TabanUrl}/tv/on_the_air?language=tr-TR&page=1", "tv")),
+            _ => []
+        };
+    }
+
+    private async Task<List<AramaSonucu>> CokluListeGetirAsync(string url)
+    {
+        using var istek = IstekOlustur(url);
+        using var json = await JsonGetirAsync(istek, KaynakAdi);
+
+        var sonuclar = new List<AramaSonucu>();
+        if (!json.RootElement.TryGetProperty("results", out var dizi) || dizi.ValueKind != JsonValueKind.Array)
+            return sonuclar;
+
+        foreach (var oge in dizi.EnumerateArray())
+        {
+            string? medyaTipi = MetinOku(oge, "media_type");
+            if (medyaTipi is not ("movie" or "tv"))
+                continue;
+
+            var sonuc = AramaSonucuOku(oge, medyaTipi);
+            if (sonuc is not null)
+                sonuclar.Add(sonuc);
+        }
+
+        return sonuclar;
+    }
+
+    private async Task<List<AramaSonucu>> TekTipListeGetirAsync(string url, string medyaTipi)
+    {
+        using var istek = IstekOlustur(url);
+        using var json = await JsonGetirAsync(istek, KaynakAdi);
+
+        var sonuclar = new List<AramaSonucu>();
+        if (!json.RootElement.TryGetProperty("results", out var dizi) || dizi.ValueKind != JsonValueKind.Array)
+            return sonuclar;
+
+        foreach (var oge in dizi.EnumerateArray())
+        {
+            var sonuc = AramaSonucuOku(oge, medyaTipi);
+            if (sonuc is not null)
+                sonuclar.Add(sonuc);
+        }
+
+        return sonuclar;
+    }
+
+    private static AramaSonucu? AramaSonucuOku(JsonElement oge, string medyaTipi)
+    {
+        int? id = TamSayiOku(oge, "id");
+        bool filmMi = medyaTipi == "movie";
+        string? baslik = filmMi
+            ? MetinOku(oge, "title") ?? MetinOku(oge, "original_title")
+            : MetinOku(oge, "name") ?? MetinOku(oge, "original_name");
+
+        if (id is null || string.IsNullOrWhiteSpace(baslik))
+            return null;
+
+        string? tarih = filmMi ? MetinOku(oge, "release_date") : MetinOku(oge, "first_air_date");
+        double? puan = OndalikOku(oge, "vote_average");
+
+        return new AramaSonucu
+        {
+            DisId = $"{medyaTipi}:{id}",
+            Baslik = baslik,
+            Yil = TarihtenYilOku(tarih),
+            PosterUrl = PosterUrlOlustur(MetinOku(oge, "poster_path")),
+            Ozet = MetinOku(oge, "overview"),
+            IcerikTipi = filmMi ? IcerikTipi.Film : IcerikTipi.Dizi,
+            Puan = puan > 0 ? Math.Round(puan.Value, 1) : null,
+            PuanKaynagi = puan > 0 ? KaynakAdi : null,
+            Turler = TurIdleriniOku(oge)
+        };
+    }
+
+    private static Task<List<AramaSonucu>> BirlestirVeKaristirAsync(List<AramaSonucu> birinci, List<AramaSonucu> ikinci)
+    {
+        var sonuc = new List<AramaSonucu>();
+        var gorulen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int max = Math.Max(birinci.Count, ikinci.Count);
+
+        for (int i = 0; i < max; i++)
+        {
+            if (i < birinci.Count && gorulen.Add(birinci[i].DisId))
+                sonuc.Add(birinci[i]);
+            if (i < ikinci.Count && gorulen.Add(ikinci[i].DisId))
+                sonuc.Add(ikinci[i]);
+        }
+
+        return Task.FromResult(sonuc);
     }
 
     public async Task<DisIcerikDetayi> DetayGetirAsync(string disId)
@@ -130,6 +222,8 @@ public class TmdbIstemcisi : DisKaynakIstemciTabani, IDisKaynakIstemcisi
             toplamBolum = TamSayiOku(kok, "number_of_episodes");
         }
 
+        double? detayPuan = OndalikOku(kok, "vote_average");
+
         return new DisIcerikDetayi
         {
             DisId = $"{medyaTipi}:{id}",
@@ -138,6 +232,8 @@ public class TmdbIstemcisi : DisKaynakIstemciTabani, IDisKaynakIstemcisi
             PosterUrl = PosterUrlOlustur(MetinOku(kok, "poster_path")),
             Ozet = MetinOku(kok, "overview"),
             IcerikTipi = filmMi ? IcerikTipi.Film : IcerikTipi.Dizi,
+            Puan = detayPuan > 0 ? Math.Round(detayPuan.Value, 1) : null,
+            PuanKaynagi = detayPuan > 0 ? KaynakAdi : null,
             Turler = TurAdlariniOku(kok),
             SureDakika = sureDakika,
             SezonSayisi = sezonSayisi > 0 ? sezonSayisi : null,
@@ -168,6 +264,65 @@ public class TmdbIstemcisi : DisKaynakIstemciTabani, IDisKaynakIstemcisi
         SaglayiciListesiEkle(turkiye, "buy", "Satın Alma", baglanti, platformlar);
 
         return platformlar;
+    }
+
+    public async Task<List<ToplulukYorumu>> YorumlariGetirAsync(string disId)
+    {
+        var (medyaTipi, id) = DisIdCozumle(disId);
+
+        // TMDB v3: language parametresi verilmeden çağrıldığında topluluk yorumları (varsayılan en-US) döner.
+        string url = $"{TabanUrl}/{medyaTipi}/{id}/reviews?page=1";
+        using var istek = IstekOlustur(url);
+        using var json = await JsonGetirAsync(istek, KaynakAdi);
+
+        var yorumlar = new List<ToplulukYorumu>();
+        if (!json.RootElement.TryGetProperty("results", out var dizi) || dizi.ValueKind != JsonValueKind.Array)
+            return yorumlar;
+
+        foreach (var oge in dizi.EnumerateArray())
+        {
+            if (yorumlar.Count >= 20)
+                break;
+
+            string? metin = MetinOku(oge, "content");
+            if (string.IsNullOrWhiteSpace(metin))
+                continue;
+
+            string? yazar = MetinOku(oge, "author");
+            double? puan = null;
+
+            if (oge.TryGetProperty("author_details", out var yazarDetay)
+                && yazarDetay.ValueKind == JsonValueKind.Object)
+            {
+                yazar ??= MetinOku(yazarDetay, "name") ?? MetinOku(yazarDetay, "username");
+                double? hamPuan = OndalikOku(yazarDetay, "rating");
+                if (hamPuan is > 0 and <= 10)
+                    puan = Math.Round(hamPuan.Value, 1);
+            }
+
+            DateTime? tarih = null;
+            string? tarihMetni = MetinOku(oge, "created_at");
+            if (tarihMetni is not null
+                && DateTimeOffset.TryParse(
+                    tarihMetni,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal,
+                    out var dto))
+            {
+                tarih = dto.ToLocalTime().DateTime;
+            }
+
+            yorumlar.Add(new ToplulukYorumu
+            {
+                Yazar = string.IsNullOrWhiteSpace(yazar) ? "Anonim" : yazar,
+                Metin = metin,
+                Tarih = tarih,
+                Puan = puan,
+                Dil = MetinOku(oge, "iso_639_1")
+            });
+        }
+
+        return yorumlar;
     }
 
     private HttpRequestMessage IstekOlustur(string url)

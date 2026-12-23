@@ -14,5 +14,9 @@ public class AramaSonucu
     public string? PosterUrl { get; set; }
     public string? Ozet { get; set; }
     public IcerikTipi IcerikTipi { get; set; }
+    /// <summary>Sağlayıcı puanı (TMDB: 0-10, RAWG: 0-5). IMDb puanı değildir.</summary>
+    public double? Puan { get; set; }
+    /// <summary>Puanın kaynağı ("TMDB" veya "RAWG").</summary>
+    public string? PuanKaynagi { get; set; }
     public List<string> Turler { get; set; } = [];
 }

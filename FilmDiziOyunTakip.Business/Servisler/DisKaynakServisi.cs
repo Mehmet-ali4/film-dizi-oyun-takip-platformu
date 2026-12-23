@@ -13,12 +13,18 @@ namespace FilmDiziOyunTakip.Business.Servisler;
 public class DisKaynakServisi : ServisTabani, IDisKaynakServisi
 {
     public static readonly TimeSpan PlatformOnbellekSuresi = TimeSpan.FromDays(7);
+    public static readonly TimeSpan KesfetOnbellekSuresi = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan YorumOnbellekSuresi = TimeSpan.FromMinutes(10);
 
     private readonly IIcerikServisi _icerikServisi;
     private readonly IRepository<Tur> _turRepository;
     private readonly IRepository<Platform> _platformRepository;
     private readonly IDisKaynakIstemcisi _tmdbIstemcisi;
     private readonly IDisKaynakIstemcisi _rawgIstemcisi;
+    private readonly object _onbellekKilit = new();
+    private readonly Dictionary<KesfetKategorisi, (DateTime Zaman, List<AramaSonucu> Liste)> _kesfetOnbellek = [];
+    private readonly Dictionary<string, (DateTime Zaman, List<ToplulukYorumu> Liste)> _yorumOnbellek =
+        new(StringComparer.OrdinalIgnoreCase);
 
     public DisKaynakServisi(
         IIcerikServisi icerikServisi,
@@ -39,6 +45,76 @@ public class DisKaynakServisi : ServisTabani, IDisKaynakServisi
 
     public Task<List<AramaSonucu>> OyunAraAsync(string sorgu) =>
         CalistirAsync(() => _rawgIstemcisi.AraAsync(sorgu));
+
+    public Task<List<AramaSonucu>> KesfetListesiGetirAsync(KesfetKategorisi kategori, bool zorlaYenile = false) =>
+        CalistirAsync(async () =>
+        {
+            if (!zorlaYenile)
+            {
+                lock (_onbellekKilit)
+                {
+                    if (_kesfetOnbellek.TryGetValue(kategori, out var kayit)
+                        && (DateTime.UtcNow - kayit.Zaman) < KesfetOnbellekSuresi)
+                    {
+                        return new List<AramaSonucu>(kayit.Liste);
+                    }
+                }
+            }
+
+            List<AramaSonucu> liste;
+            if (kategori is KesfetKategorisi.Filmler or KesfetKategorisi.Diziler)
+            {
+                liste = await _tmdbIstemcisi.ListeGetirAsync(kategori);
+            }
+            else if (kategori == KesfetKategorisi.Oyunlar)
+            {
+                liste = await _rawgIstemcisi.ListeGetirAsync(kategori);
+            }
+            else
+            {
+                // Karma kategorilerde iki kaynaktan biri eksik anahtar / ağ hatası verse bile
+                // diğer kaynağın sonuçlarını göstermeye devam et.
+                List<AramaSonucu> tmdb = [];
+                List<AramaSonucu> rawg = [];
+                Exception? tmdbHata = null;
+                Exception? rawgHata = null;
+
+                try { tmdb = await _tmdbIstemcisi.ListeGetirAsync(kategori); }
+                catch (Exception ex) { tmdbHata = ex; }
+
+                try { rawg = await _rawgIstemcisi.ListeGetirAsync(kategori); }
+                catch (Exception ex) { rawgHata = ex; }
+
+                if (tmdbHata is not null && rawgHata is not null)
+                    throw tmdbHata;
+
+                liste = KaristirVeTekillestir(tmdb, rawg);
+            }
+
+            lock (_onbellekKilit)
+            {
+                _kesfetOnbellek[kategori] = (DateTime.UtcNow, liste);
+            }
+
+            return new List<AramaSonucu>(liste);
+        });
+
+    private static List<AramaSonucu> KaristirVeTekillestir(List<AramaSonucu> birinci, List<AramaSonucu> ikinci)
+    {
+        var sonuc = new List<AramaSonucu>();
+        var gorulen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int max = Math.Max(birinci.Count, ikinci.Count);
+
+        for (int i = 0; i < max; i++)
+        {
+            if (i < birinci.Count && gorulen.Add(birinci[i].DisId))
+                sonuc.Add(birinci[i]);
+            if (i < ikinci.Count && gorulen.Add(ikinci[i].DisId))
+                sonuc.Add(ikinci[i]);
+        }
+
+        return sonuc;
+    }
 
     public Task<List<PlatformBilgisi>> PlatformlariGetirAsync(AramaSonucu secim) => CalistirAsync(async () =>
     {
@@ -112,6 +188,82 @@ public class DisKaynakServisi : ServisTabani, IDisKaynakServisi
             throw new IsKuraliHatasi("Bu içerik bir dış kaynağa bağlı değil; platform bilgisi yenilenemez.");
 
         await PlatformlariYenileIcAsync(icerik);
+    });
+
+    /// <summary>
+    /// Verilen DisKaynakId ve içerik tipinden standart TMDB kimliğini ("movie:123" veya "tv:70523") çıkarır.
+    /// Oyun, boş veya geçersiz biçimde null döner.
+    /// </summary>
+    public static string? TmdbKimligiCozumle(string? disKaynakId, IcerikTipi tip)
+    {
+        if (tip == IcerikTipi.Oyun || string.IsNullOrWhiteSpace(disKaynakId))
+            return null;
+
+        string temiz = disKaynakId.Trim();
+        int ayirici = temiz.IndexOf(':');
+        if (ayirici < 0)
+        {
+            if (!int.TryParse(temiz, out int duzId) || duzId <= 0)
+                return null;
+
+            return tip switch
+            {
+                IcerikTipi.Film => $"movie:{duzId}",
+                IcerikTipi.Dizi => $"tv:{duzId}",
+                _ => null
+            };
+        }
+
+        if (ayirici == 0 || ayirici >= temiz.Length - 1)
+            return null;
+
+        string onek = temiz[..ayirici].ToLowerInvariant() switch
+        {
+            "movie" or "film" => "movie",
+            "tv" or "dizi" => "tv",
+            _ => string.Empty
+        };
+
+        if (onek.Length == 0)
+            return null;
+
+        string idMetni = temiz[(ayirici + 1)..].Trim();
+        if (!int.TryParse(idMetni, out int sayisalId) || sayisalId <= 0)
+            return null;
+
+        return $"{onek}:{sayisalId}";
+    }
+
+    public Task<List<ToplulukYorumu>> ToplulukYorumlariniGetirAsync(
+        string? disKaynakId,
+        IcerikTipi tip,
+        bool zorlaYenile = false) => CalistirAsync(async () =>
+    {
+        string? tmdbId = TmdbKimligiCozumle(disKaynakId, tip);
+        if (tmdbId is null)
+            return [];
+
+        if (!zorlaYenile)
+        {
+            lock (_onbellekKilit)
+            {
+                if (_yorumOnbellek.TryGetValue(tmdbId, out var kayit)
+                    && (DateTime.UtcNow - kayit.Zaman) < YorumOnbellekSuresi)
+                {
+                    return new List<ToplulukYorumu>(kayit.Liste);
+                }
+            }
+        }
+
+        // Yorumlar yalnızca bellekte 10 dk önbelleğe alınır; veritabanına ASLA yazılmaz.
+        var yorumlar = await _tmdbIstemcisi.YorumlariGetirAsync(tmdbId);
+
+        lock (_onbellekKilit)
+        {
+            _yorumOnbellek[tmdbId] = (DateTime.UtcNow, yorumlar);
+        }
+
+        return new List<ToplulukYorumu>(yorumlar);
     });
 
     private async Task PlatformlariYenileIcAsync(Icerik icerik)

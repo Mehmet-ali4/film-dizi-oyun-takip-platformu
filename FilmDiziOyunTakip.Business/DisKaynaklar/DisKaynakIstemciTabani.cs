@@ -126,6 +126,19 @@ public abstract class DisKaynakIstemciTabani
         return null;
     }
 
+    protected static double? OndalikOku(JsonElement nesne, string alanAdi)
+    {
+        if (nesne.ValueKind == JsonValueKind.Object
+            && nesne.TryGetProperty(alanAdi, out var eleman)
+            && eleman.ValueKind == JsonValueKind.Number
+            && eleman.TryGetDouble(out double deger))
+        {
+            return deger;
+        }
+
+        return null;
+    }
+
     protected static int? TarihtenYilOku(string? tarihMetni)
     {
         if (string.IsNullOrWhiteSpace(tarihMetni) || tarihMetni.Length < 4)
