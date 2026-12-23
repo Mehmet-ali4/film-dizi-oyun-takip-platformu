@@ -16,12 +16,21 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>CinePlay Track</AssemblyName>
+    <ApplicationIcon>Resources\logo.ico</ApplicationIcon>
+    <Product>CinePlay Track</Product>
+    <AssemblyTitle>CinePlay Track - Film, Dizi ve Oyun Takip ve Keşif Platformu</AssemblyTitle>
+    <Description>CinePlay Track - Film, Dizi ve Oyun Takip ve Keşif Platformu</Description>
+    <Version>1.0.0</Version>
   </PropertyGroup>
 
-  <!-- Çözüm kökündeki gerçek ayar dosyası (git'e girmez) bağlantı olarak eklenir ve
-       derlemede çıktı klasörüne (bin\...) kopyalanır; program ayarları oradan okur. -->
+  <!-- Çözüm kökündeki gerçek ayar dosyası yalnızca Debug/local çıktıya kopyalanır;
+       dotnet publish çıktısına ASLA otomatik kopyalanmaz (CopyToPublishDirectory="Never"). -->
   <ItemGroup>
-    <None Include="..\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\appsettings.json')" />
+    <None Include="..\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Condition="Exists('..\appsettings.json')" />
+    <None Include="..\appsettings.example.json" Link="appsettings.example.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('..\appsettings.example.json')" />
+    <None Include="Resources\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('Resources')" />
   </ItemGroup>
 
 </Project>

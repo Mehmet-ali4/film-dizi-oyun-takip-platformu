@@ -502,3 +502,6 @@ secrets.json
 
 # Kişisel notlar / anahtarlar için gizli klasör
 .gizli/
+
+# Yayınlama (self-contained masaüstü çıktısı)
+publish/
