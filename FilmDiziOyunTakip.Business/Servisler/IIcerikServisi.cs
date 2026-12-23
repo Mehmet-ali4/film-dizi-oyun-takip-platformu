@@ -25,10 +25,16 @@ public interface IIcerikServisi
 
     /// <summary>
     /// İlerlemeyi günceller. Değerin anlamı tipe göre değişir:
-    /// film: 1 = izlendi / 0 = izlenmedi, dizi: izlenen bölüm, oyun: oynanan saat.
+    /// film: izlenen dakika, dizi: izlenen bölüm, oyun: oynanan saat.
     /// Durum otomatik ayarlanır ve bir ilerleme kaydı eklenir.
     /// </summary>
     Task<IlerlemeKaydi> IlerlemeGuncelleAsync(int icerikId, double deger, string? not = null);
+
+    /// <summary>
+    /// Süresi bilinmeyen film gibi sayısal değer girilemeyen durumlarda doğrudan
+    /// tamamlandı / izlenecek bilgisini günceller ve ilerleme kaydı ekler.
+    /// </summary>
+    Task<IlerlemeKaydi> TamamlanmaDurumuGuncelleAsync(int icerikId, bool tamamlandi, string? not = null);
 
     /// <summary>Platform atar; zaten atanmışsa fiyat/bağlantı bilgisini günceller.</summary>
     Task PlatformAtaAsync(int icerikId, int platformId, decimal? fiyat = null, string? baglanti = null);

@@ -95,6 +95,15 @@ public class IcerikServisi : ServisTabani, IIcerikServisi
             return kayit;
         });
 
+    public Task<IlerlemeKaydi> TamamlanmaDurumuGuncelleAsync(int icerikId, bool tamamlandi, string? not = null) =>
+        CalistirAsync(async () =>
+        {
+            var icerik = Bulunmali(await _icerikRepository.IdIleGetirAsync(icerikId), "İçerik bulunamadı.");
+            var kayit = icerik.TamamlanmaDurumuGuncelle(tamamlandi, not);
+            await _icerikRepository.KaydetAsync();
+            return kayit;
+        });
+
     public Task PlatformAtaAsync(int icerikId, int platformId, decimal? fiyat = null, string? baglanti = null) =>
         CalistirAsync(async () =>
         {
