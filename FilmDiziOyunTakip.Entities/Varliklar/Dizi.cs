@@ -79,4 +79,29 @@ public class Dizi : Icerik
 
         IzlenenBolum = (int)deger; // Negatiflik ve toplamı aşma kontrolü property'de.
     }
+
+    public override string KaldigiYerOzeti()
+    {
+        if (IzlenenBolum <= 0)
+            return "Başlanmadı";
+
+        string bolum = ToplamBolum > 0
+            ? $"Bölüm {IzlenenBolum} / {ToplamBolum}"
+            : $"Bölüm {IzlenenBolum}";
+
+        return SezonSayisi is > 0
+            ? $"{bolum} · {SezonSayisi.Value} sezon"
+            : bolum;
+    }
+
+    public override string SureOzeti()
+    {
+        if (ToplamBolum > 0 && SezonSayisi is > 0)
+            return $"{ToplamBolum} bölüm · {SezonSayisi.Value} sezon";
+        if (ToplamBolum > 0)
+            return $"{ToplamBolum} bölüm";
+        if (SezonSayisi is > 0)
+            return $"{SezonSayisi.Value} sezon";
+        return "-";
+    }
 }

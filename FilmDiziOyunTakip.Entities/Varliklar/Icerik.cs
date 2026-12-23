@@ -75,7 +75,13 @@ public abstract class Icerik : IPuanlanabilir, IRaporlanabilir
             _durum = value;
             // Tamamlandı'ya geçince tamamlanma tarihi otomatik dolar, çıkınca temizlenir.
             _tamamlanmaTarihi = value == IzlemeDurumu.Tamamlandi ? DateTime.Now : null;
+            DurumDegisti(value);
         }
+    }
+
+    /// <summary>Alt sınıfların durum değişimine tepki vermesi için sanal kanca (ör. Film'de IzlenenDakika senkronu).</summary>
+    protected virtual void DurumDegisti(IzlemeDurumu yeniDurum)
+    {
     }
 
     /// <summary>
@@ -126,9 +132,20 @@ public abstract class Icerik : IPuanlanabilir, IRaporlanabilir
     public abstract double IlerlemeYuzdesiHesapla();
 
     /// <summary>
+    /// İçeriğin kaldığı yeri özetleyen kısa Türkçe metin (ÇOK BİÇİMLİLİK).
+    /// UI katmanında tip kontrolü (if/switch) yazmak yerine doğrudan bu metot çağrılır.
+    /// </summary>
+    public abstract string KaldigiYerOzeti();
+
+    /// <summary>
+    /// İçeriğin toplam süre/bölüm/hedef saat özetini döner (ÇOK BİÇİMLİLİK).
+    /// </summary>
+    public abstract string SureOzeti();
+
+    /// <summary>
     /// İlerlemeyi günceller. TEMPLATE METHOD deseni: Algoritmanın iskeleti burada sabittir
     /// (değeri ata -> durumu ayarla -> ilerleme kaydı ekle), sadece "değeri ata" adımını
-    /// her alt sınıf kendine göre yapar (film: izlendi 1/0, dizi: bölüm, oyun: saat).
+    /// her alt sınıf kendine göre yapar (film: izlenen dakika, dizi: bölüm, oyun: saat).
     /// </summary>
     /// <returns>Eklenen ilerleme kaydı (anlık görüntü).</returns>
     public IlerlemeKaydi IlerlemeGuncelle(double deger, string? not = null)
@@ -142,9 +159,23 @@ public abstract class Icerik : IPuanlanabilir, IRaporlanabilir
                 Durum = IzlemeDurumu.Tamamlandi;
             else if (deger > 0)
                 Durum = IzlemeDurumu.DevamEdiyor;
-            else if (Durum == IzlemeDurumu.Tamamlandi)
-                Durum = IzlemeDurumu.Izlenecek; // İlerleme sıfırlandıysa artık tamamlanmış sayılmaz.
+            else
+                Durum = IzlemeDurumu.Izlenecek;
         }
+
+        var kayit = new IlerlemeKaydi(IlerlemeYuzdesiHesapla(), not);
+        IlerlemeKayitlari.Add(kayit);
+        return kayit;
+    }
+
+    /// <summary>
+    /// Süresi bilinmeyen film gibi sayısal ilerleme girilemeyen durumlarda doğrudan
+    /// tamamlandı / izlenecek bilgisini günceller ve ilerleme kaydı ekler.
+    /// </summary>
+    public IlerlemeKaydi TamamlanmaDurumuGuncelle(bool tamamlandi, string? not = null)
+    {
+        if (Durum != IzlemeDurumu.Birakildi)
+            Durum = tamamlandi ? IzlemeDurumu.Tamamlandi : IzlemeDurumu.Izlenecek;
 
         var kayit = new IlerlemeKaydi(IlerlemeYuzdesiHesapla(), not);
         IlerlemeKayitlari.Add(kayit);

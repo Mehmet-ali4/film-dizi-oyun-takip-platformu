@@ -59,4 +59,19 @@ public class Oyun : Icerik
     {
         OynananSaat = deger; // Negatiflik kontrolü property'de.
     }
+
+    public override string KaldigiYerOzeti()
+    {
+        if (OynananSaat <= 0)
+            return "Başlanmadı";
+
+        return HedefSaat > 0
+            ? $"{OynananSaat:0.#} / {HedefSaat:0.#} saat"
+            : $"{OynananSaat:0.#} saat";
+    }
+
+    public override string SureOzeti()
+    {
+        return HedefSaat > 0 ? $"{HedefSaat:0.#} saat" : "-";
+    }
 }
