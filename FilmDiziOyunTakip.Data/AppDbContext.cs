@@ -47,10 +47,16 @@ public class AppDbContext : DbContext
     {
         modelBuilder.Entity<Icerik>(e =>
         {
-            // Veritabanı seviyesinde ikinci güvenlik katmanı: izlenen bölüm toplamı aşamaz.
-            e.ToTable("Icerik", t => t.HasCheckConstraint(
-                "CK_Icerik_IzlenenBolum",
-                "\"IzlenenBolum\" IS NULL OR \"IzlenenBolum\" <= \"ToplamBolum\""));
+            // Veritabanı seviyesinde ikinci güvenlik katmanı: izlenen bölüm toplamı, izlenen dakika film süresini aşamaz.
+            e.ToTable("Icerik", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_Icerik_IzlenenBolum",
+                    "\"IzlenenBolum\" IS NULL OR \"IzlenenBolum\" <= \"ToplamBolum\"");
+                t.HasCheckConstraint(
+                    "CK_Icerik_IzlenenDakika",
+                    "\"IzlenenDakika\" IS NULL OR (\"IzlenenDakika\" >= 0 AND (\"IzlenenDakika\" = 0 OR (\"SureDakika\" IS NOT NULL AND \"IzlenenDakika\" <= \"SureDakika\")))");
+            });
 
             e.HasKey(i => i.Id);
 

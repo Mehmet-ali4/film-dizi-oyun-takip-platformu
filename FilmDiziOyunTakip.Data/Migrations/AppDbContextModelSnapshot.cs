@@ -64,6 +64,8 @@ namespace FilmDiziOyunTakip.Data.Migrations
                     b.ToTable("Icerik", null, t =>
                         {
                             t.HasCheckConstraint("CK_Icerik_IzlenenBolum", "\"IzlenenBolum\" IS NULL OR \"IzlenenBolum\" <= \"ToplamBolum\"");
+
+                            t.HasCheckConstraint("CK_Icerik_IzlenenDakika", "\"IzlenenDakika\" IS NULL OR (\"IzlenenDakika\" >= 0 AND (\"IzlenenDakika\" = 0 OR (\"SureDakika\" IS NOT NULL AND \"IzlenenDakika\" <= \"SureDakika\")))");
                         });
 
                     b.HasDiscriminator<int>("IcerikTipi");
@@ -370,6 +372,8 @@ namespace FilmDiziOyunTakip.Data.Migrations
                     b.ToTable(t =>
                         {
                             t.HasCheckConstraint("CK_Icerik_IzlenenBolum", "\"IzlenenBolum\" IS NULL OR \"IzlenenBolum\" <= \"ToplamBolum\"");
+
+                            t.HasCheckConstraint("CK_Icerik_IzlenenDakika", "\"IzlenenDakika\" IS NULL OR (\"IzlenenDakika\" >= 0 AND (\"IzlenenDakika\" = 0 OR (\"SureDakika\" IS NOT NULL AND \"IzlenenDakika\" <= \"SureDakika\")))");
                         });
 
                     b.HasDiscriminator().HasValue(1);
@@ -379,12 +383,17 @@ namespace FilmDiziOyunTakip.Data.Migrations
                 {
                     b.HasBaseType("FilmDiziOyunTakip.Entities.Varliklar.Icerik");
 
+                    b.Property<int>("IzlenenDakika")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("SureDakika")
                         .HasColumnType("INTEGER");
 
                     b.ToTable(t =>
                         {
                             t.HasCheckConstraint("CK_Icerik_IzlenenBolum", "\"IzlenenBolum\" IS NULL OR \"IzlenenBolum\" <= \"ToplamBolum\"");
+
+                            t.HasCheckConstraint("CK_Icerik_IzlenenDakika", "\"IzlenenDakika\" IS NULL OR (\"IzlenenDakika\" >= 0 AND (\"IzlenenDakika\" = 0 OR (\"SureDakika\" IS NOT NULL AND \"IzlenenDakika\" <= \"SureDakika\")))");
                         });
 
                     b.HasDiscriminator().HasValue(0);
@@ -403,6 +412,8 @@ namespace FilmDiziOyunTakip.Data.Migrations
                     b.ToTable(t =>
                         {
                             t.HasCheckConstraint("CK_Icerik_IzlenenBolum", "\"IzlenenBolum\" IS NULL OR \"IzlenenBolum\" <= \"ToplamBolum\"");
+
+                            t.HasCheckConstraint("CK_Icerik_IzlenenDakika", "\"IzlenenDakika\" IS NULL OR (\"IzlenenDakika\" >= 0 AND (\"IzlenenDakika\" = 0 OR (\"SureDakika\" IS NOT NULL AND \"IzlenenDakika\" <= \"SureDakika\")))");
                         });
 
                     b.HasDiscriminator().HasValue(2);
