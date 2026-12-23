@@ -14,7 +14,11 @@ namespace FilmDiziOyunTakip.Business.YapayZeka;
 /// </summary>
 public abstract class YapayZekaServisiTabani : ServisTabani, IYapayZekaServisi
 {
-    private static readonly TimeSpan VarsayilanZamanAsimi = TimeSpan.FromSeconds(30);
+    /// <summary>AI modelleri (özellikle düşünme destekli modeller) yavaş yanıt verebildiği için 60 sn.</summary>
+    public static readonly TimeSpan VarsayilanZamanAsimi = TimeSpan.FromSeconds(60);
+    public const int MaksZamanAsimiTekrari = 1;
+    public const string BosKutuphaneMesaji = "Önce kütüphanenize birkaç içerik ekleyin.";
+
     private static readonly TimeSpan[] YenidenDenemeBeklemeleri =
     [
         TimeSpan.FromSeconds(1),
@@ -48,6 +52,9 @@ public abstract class YapayZekaServisiTabani : ServisTabani, IYapayZekaServisi
             throw new IsKuraliHatasi("Öneri adedi 1 ile 20 arasında olmalıdır.");
 
         var icerikler = await _icerikServisi.ListeleAsync();
+        if (icerikler.Count == 0)
+            throw new IsKuraliHatasi(BosKutuphaneMesaji);
+
         string sistemTalimati = PromptSablonlari.OneriSistemTalimati(adet);
         string kutuphaneOzeti = PromptSablonlari.KutuphaneOzetiOlustur(icerikler);
 
@@ -79,6 +86,13 @@ public abstract class YapayZekaServisiTabani : ServisTabani, IYapayZekaServisi
 
     public Task<DogalDilAramaSonucu> DogalDilIleDetayliAraAsync(string kullaniciSorgusu) => CalistirAsync(async () =>
     {
+        if (string.IsNullOrWhiteSpace(kullaniciSorgusu))
+            throw new IsKuraliHatasi("Arama cümlesi boş olamaz.");
+
+        var tumIcerikler = await _icerikServisi.ListeleAsync();
+        if (tumIcerikler.Count == 0)
+            throw new IsKuraliHatasi(BosKutuphaneMesaji);
+
         var filtre = await DogalDilFiltresiCozumleAsync(kullaniciSorgusu);
 
         int? turId = null;
@@ -108,11 +122,14 @@ public abstract class YapayZekaServisiTabani : ServisTabani, IYapayZekaServisi
     protected abstract Task<string> MetinUretAsync(string sistemTalimati, string kullaniciMesaji);
 
     /// <summary>
-    /// İsteği gönderir; HTTP 429 ve 503 için artan beklemeyle (1, 2, 4 sn) en fazla 3 kez yeniden dener.
+    /// İsteği gönderir; HTTP 429 ve 503 için artan beklemeyle (1, 2, 4 sn) en fazla 3 kez,
+    /// zaman aşımında en fazla 1 kez yeniden dener.
     /// Her denemede yeni HttpRequestMessage üretildiği için fabrika metodu alır.
     /// </summary>
     protected async Task<JsonDocument> JsonGonderAsync(Func<HttpRequestMessage> istekOlusturucu, string saglayiciAdi)
     {
+        int zamanAsimiDenemesi = 0;
+
         for (int deneme = 0; ; deneme++)
         {
             using var istek = istekOlusturucu();
@@ -125,10 +142,20 @@ public abstract class YapayZekaServisiTabani : ServisTabani, IYapayZekaServisi
             }
             catch (OperationCanceledException)
             {
+                if (zamanAsimiDenemesi < MaksZamanAsimiTekrari)
+                {
+                    zamanAsimiDenemesi++;
+                    continue;
+                }
                 throw new YapayZekaHatasi($"{saglayiciAdi} isteği zaman aşımına uğradı. İnternet bağlantınızı kontrol edin.");
             }
             catch (TimeoutException)
             {
+                if (zamanAsimiDenemesi < MaksZamanAsimiTekrari)
+                {
+                    zamanAsimiDenemesi++;
+                    continue;
+                }
                 throw new YapayZekaHatasi($"{saglayiciAdi} isteği zaman aşımına uğradı. İnternet bağlantınızı kontrol edin.");
             }
             catch (HttpRequestException)
@@ -171,6 +198,11 @@ public abstract class YapayZekaServisiTabani : ServisTabani, IYapayZekaServisi
                 }
                 catch (OperationCanceledException)
                 {
+                    if (zamanAsimiDenemesi < MaksZamanAsimiTekrari)
+                    {
+                        zamanAsimiDenemesi++;
+                        continue;
+                    }
                     throw new YapayZekaHatasi($"{saglayiciAdi} yanıtı okunurken zaman aşımına uğradı.");
                 }
                 catch (HttpRequestException)
