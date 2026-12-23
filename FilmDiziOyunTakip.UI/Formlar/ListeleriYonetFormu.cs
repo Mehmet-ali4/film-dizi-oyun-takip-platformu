@@ -25,6 +25,9 @@ public sealed class ListeleriYonetFormu : XtraForm
     private GridView _viewListeler = null!;
     private GridControl _gridIcerikler = null!;
     private GridView _viewIcerikler = null!;
+    private PanelControl _altPanel = null!;
+    private FlowLayoutPanel _solButonlar = null!;
+    private SimpleButton _btnKapat = null!;
 
     public ListeleriYonetFormu(IListeServisi listeServisi)
     {
@@ -42,10 +45,15 @@ public sealed class ListeleriYonetFormu : XtraForm
     private void ArayuzuOlustur()
     {
         Text = "Özel Listeleri Yönet";
-        Size = new Size(920, 520);
-        MinimumSize = new Size(720, 400);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Size = new Size(960, 560);
+        MinimumSize = new Size(760, 420);
         StartPosition = FormStartPosition.CenterParent;
-        Padding = new Padding(10);
+        Padding = new Padding(12);
+
+        var ikon = GorunumYardimcisi.UygulamaIkonuGetir();
+        if (ikon is not null)
+            Icon = ikon;
 
         var anaTablo = new TableLayoutPanel
         {
@@ -98,50 +106,82 @@ public sealed class ListeleriYonetFormu : XtraForm
         anaTablo.Controls.Add(solGrup, 0, 0);
         anaTablo.Controls.Add(sagGrup, 1, 0);
 
-        // Alt buton satırı
-        var altPanel = new PanelControl
+        // Alt buton satırı (yüksekliği DPI ve buton boyutuna göre dinamik hesaplanır)
+        _altPanel = new PanelControl
         {
             Dock = DockStyle.Bottom,
-            Height = 46,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(0, 8, 0, 0)
+            Padding = new Padding(0, 10, 0, 0)
         };
 
-        var btnYeni = ButonOlustur("Yeni Liste", GorunumYardimcisi.IkonEkle, 115);
+        var btnYeni = ButonOlustur("Yeni Liste", GorunumYardimcisi.IkonEkle, 122);
         btnYeni.Click += async (_, _) => await YeniListeAsync();
 
-        var btnSil = ButonOlustur("Listeyi Sil", GorunumYardimcisi.IkonSil, 115);
+        var btnSil = ButonOlustur("Listeyi Sil", GorunumYardimcisi.IkonSil, 122);
         btnSil.Click += async (_, _) => await SeciliListeyiSilAsync();
 
-        var btnCikar = ButonOlustur("Listeden Çıkar", GorunumYardimcisi.IkonSil, 130);
+        var btnCikar = ButonOlustur("Listeden Çıkar", GorunumYardimcisi.IkonSil, 142);
         btnCikar.Click += async (_, _) => await SeciliIcerigiCikarAsync();
 
-        var btnKapat = new SimpleButton
+        _btnKapat = new SimpleButton
         {
             Text = "Kapat",
             Dock = DockStyle.Right,
-            Width = 90,
+            AutoSize = true,
+            MinimumSize = new Size(96, 34),
+            Padding = new Padding(10, 0, 10, 0),
             DialogResult = DialogResult.OK
         };
 
-        var solButonlar = new FlowLayoutPanel
+        _solButonlar = new FlowLayoutPanel
         {
             Dock = DockStyle.Left,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
-            Margin = new Padding(0),
-            Padding = new Padding(0)
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
         };
-        solButonlar.Controls.AddRange([btnYeni, btnSil, btnCikar]);
+        _solButonlar.Controls.AddRange([btnYeni, btnSil, btnCikar]);
 
-        altPanel.Controls.Add(btnKapat);
-        altPanel.Controls.Add(solButonlar);
+        _altPanel.Controls.Add(_btnKapat);
+        _altPanel.Controls.Add(_solButonlar);
 
         // Dock sırası: Fill, Bottom.
         Controls.Add(anaTablo);
-        Controls.Add(altPanel);
-        CancelButton = btnKapat;
+        Controls.Add(_altPanel);
+        CancelButton = _btnKapat;
+        BoyutlariHesaplaVeUygula();
+    }
+
+    private void BoyutlariHesaplaVeUygula()
+    {
+        float olcek = Math.Max(1f, DeviceDpi / 96f);
+        Size solTercih = DiyalogYerlesimYardimcisi.AkisTercihOlc(_solButonlar);
+        Size kapatTercih = _btnKapat.GetPreferredSize(Size.Empty);
+        int kapatW = Math.Max(_btnKapat.MinimumSize.Width, kapatTercih.Width);
+        int kapatH = Math.Max(_btnKapat.MinimumSize.Height, kapatTercih.Height);
+        int altH = Math.Max((int)Math.Ceiling(48 * olcek), Math.Max(solTercih.Height, kapatH) + _altPanel.Padding.Vertical + 4);
+        _altPanel.Height = altH;
+
+        int minGenislik = Math.Max((int)Math.Ceiling(720 * olcek), solTercih.Width + kapatW + (int)Math.Ceiling(64 * olcek));
+        int minYukseklik = (int)Math.Ceiling(400 * olcek);
+        Rectangle alan = Screen.FromPoint(Cursor.Position).WorkingArea;
+        MinimumSize = new Size(Math.Min(minGenislik, alan.Width - 24), Math.Min(minYukseklik, alan.Height - 24));
+        DiyalogYerlesimYardimcisi.EkranIcindeOrtala(this, alan);
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        BoyutlariHesaplaVeUygula();
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        BoyutlariHesaplaVeUygula();
     }
 
     private async Task ListeleriYenileAsync(int? secilecekListeId = null)
@@ -305,13 +345,14 @@ public sealed class ListeleriYonetFormu : XtraForm
         col.AppearanceCell.TextOptions.HAlignment = hiza;
     }
 
-    private static SimpleButton ButonOlustur(string metin, string ikonAnahtari, int genislik)
+    private static SimpleButton ButonOlustur(string metin, string ikonAnahtari, int minGenislik)
     {
         var btn = new SimpleButton
         {
             Text = metin,
-            Width = genislik,
-            Height = 32,
+            AutoSize = true,
+            MinimumSize = new Size(minGenislik, 34),
+            Padding = new Padding(10, 0, 10, 0),
             Margin = new Padding(0, 0, 8, 0)
         };
         btn.ImageOptions.SvgImage = GorunumYardimcisi.IkonGetir(ikonAnahtari);
@@ -330,7 +371,7 @@ public sealed class ListeleriYonetFormu : XtraForm
             e.Bounds.X + (e.Bounds.Width - boyut.Width) / 2f,
             e.Bounds.Y + (e.Bounds.Height - boyut.Height) / 2f);
 
-        using var firca = new SolidBrush(Color.Gray);
+        using var firca = new SolidBrush(TemaYoneticisi.AktifPalet.IkincilYazi);
         e.Cache.DrawString(mesaj, font, firca, konum);
     }
 }

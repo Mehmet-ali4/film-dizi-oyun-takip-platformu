@@ -55,6 +55,9 @@ public sealed class IcerikDuzenleFormu : XtraForm
     private ButtonEdit _txtPoster = null!;
     private SimpleButton _btnKaydet = null!;
     private SimpleButton _btnIptal = null!;
+    private Panel _altPanel = null!;
+    private Panel _altAyirici = null!;
+    private FlowLayoutPanel _butonAkis = null!;
 
     public IcerikDuzenleFormu(
         IIcerikServisi icerikServisi,
@@ -75,15 +78,18 @@ public sealed class IcerikDuzenleFormu : XtraForm
     private void ArayuzuOlustur()
     {
         Text = _duzenlenecekIcerikId is null ? "Yeni İçerik Ekle" : "İçerik Düzenle";
-        Size = new Size(560, 680);
-        MinimumSize = new Size(480, 580);
+        AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterParent;
+        Padding = System.Windows.Forms.Padding.Empty;
+
+        var ikon = GorunumYardimcisi.UygulamaIkonuGetir();
+        if (ikon is not null)
+            Icon = ikon;
 
         _layout = new LayoutControl { Dock = DockStyle.Fill };
         var root = _layout.Root;
         root.EnableIndentsWithoutBorders = DevExpress.Utils.DefaultBoolean.True;
         root.Padding = new DevExpress.XtraLayout.Utils.Padding(12);
-        Controls.Add(_layout);
 
         _layout.BeginUpdate();
         try
@@ -109,12 +115,10 @@ public sealed class IcerikDuzenleFormu : XtraForm
             _txtYil.Properties.NullValuePrompt = "Örn: 2024 (isteğe bağlı)";
             root.AddItem("Yayın Yılı", _txtYil);
 
-            // 4. Durum
+            // 4. Durum (etiketler seçilen içerik tipine göre güncellenir)
             _cmbDurum = new ImageComboBoxEdit();
             _cmbDurum.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
-            foreach (var durum in Enum.GetValues<IzlemeDurumu>())
-                _cmbDurum.Properties.Items.Add(new ImageComboBoxItem(GorunumYardimcisi.DurumMetni(durum), durum));
-            _cmbDurum.EditValue = IzlemeDurumu.Izlenecek;
+            DurumSecenekleriniGuncelle(IcerikTipi.Film, IzlemeDurumu.Izlenecek);
             root.AddItem("Durum", _cmbDurum);
 
             // 5. Tipe özel alanlar: Film
@@ -156,7 +160,7 @@ public sealed class IcerikDuzenleFormu : XtraForm
             puanGrubu.LayoutMode = LayoutMode.Table;
             puanGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Clear();
             puanGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Add(new ColumnDefinition(puanGrubu, 100, SizeType.Percent));
-            puanGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Add(new ColumnDefinition(puanGrubu, 80, SizeType.Absolute));
+            puanGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Add(new ColumnDefinition(puanGrubu, 104, SizeType.Absolute));
             puanGrubu.OptionsTableLayoutGroup.RowDefinitions.Clear();
             puanGrubu.OptionsTableLayoutGroup.RowDefinitions.Add(new RowDefinition(puanGrubu, 0, SizeType.AutoSize));
 
@@ -191,42 +195,40 @@ public sealed class IcerikDuzenleFormu : XtraForm
             _txtPoster.ButtonClick += TxtPoster_ButtonClick;
             root.AddItem("Poster Yolu / URL", _txtPoster);
 
-            // 11. Alt buton satırı (sağ altta Kaydet / İptal)
-            root.AddItem(new EmptySpaceItem());
-
-            var butonGrubu = root.AddGroup();
-            butonGrubu.GroupBordersVisible = false;
-            butonGrubu.LayoutMode = LayoutMode.Table;
-            butonGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Clear();
-            butonGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Add(new ColumnDefinition(butonGrubu, 100, SizeType.Percent));
-            butonGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Add(new ColumnDefinition(butonGrubu, 110, SizeType.Absolute));
-            butonGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Add(new ColumnDefinition(butonGrubu, 95, SizeType.Absolute));
-            butonGrubu.OptionsTableLayoutGroup.RowDefinitions.Clear();
-            butonGrubu.OptionsTableLayoutGroup.RowDefinitions.Add(new RowDefinition(butonGrubu, 0, SizeType.AutoSize));
-
-            var bosluk = new EmptySpaceItem();
-            bosluk.OptionsTableLayoutItem.RowIndex = 0;
-            bosluk.OptionsTableLayoutItem.ColumnIndex = 0;
-            butonGrubu.AddItem(bosluk);
-
-            _btnKaydet = new SimpleButton { Text = "Kaydet" };
-            _btnKaydet.ImageOptions.SvgImage = GorunumYardimcisi.IkonGetir(GorunumYardimcisi.IkonOnay);
-            _btnKaydet.ImageOptions.SvgImageSize = new Size(16, 16);
-            _btnKaydet.Click += BtnKaydet_Click;
-            var itemKaydet = butonGrubu.AddItem(string.Empty, _btnKaydet);
-            itemKaydet.TextVisible = false;
-            itemKaydet.OptionsTableLayoutItem.RowIndex = 0;
-            itemKaydet.OptionsTableLayoutItem.ColumnIndex = 1;
-
+            // 11. Sabit alt buton paneli (LayoutControl dışında: kaydırmanın altında kalmaz)
             _btnIptal = new SimpleButton
             {
                 Text = "İptal",
+                AutoSize = true,
+                MinimumSize = new Size(100, 36),
+                Padding = new System.Windows.Forms.Padding(12, 0, 12, 0),
+                Margin = new System.Windows.Forms.Padding(10, 0, 0, 0),
                 DialogResult = DialogResult.Cancel
             };
-            var itemIptal = butonGrubu.AddItem(string.Empty, _btnIptal);
-            itemIptal.TextVisible = false;
-            itemIptal.OptionsTableLayoutItem.RowIndex = 0;
-            itemIptal.OptionsTableLayoutItem.ColumnIndex = 2;
+
+            _btnKaydet = new SimpleButton
+            {
+                Text = "Kaydet",
+                AutoSize = true,
+                MinimumSize = new Size(118, 36),
+                Padding = new System.Windows.Forms.Padding(14, 0, 14, 0),
+                Margin = System.Windows.Forms.Padding.Empty
+            };
+            _btnKaydet.ImageOptions.SvgImage = GorunumYardimcisi.IkonGetir(GorunumYardimcisi.IkonOnay);
+            _btnKaydet.ImageOptions.SvgImageSize = new Size(16, 16);
+            _btnKaydet.ImageOptions.ImageToTextAlignment = DevExpress.XtraEditors.ImageAlignToText.LeftCenter;
+            _btnKaydet.ImageOptions.ImageToTextIndent = 6;
+            _btnKaydet.Click += BtnKaydet_Click;
+
+            (_altPanel, _altAyirici, _butonAkis) = DiyalogYerlesimYardimcisi.AltButonPaneliOlustur(
+                DiyalogYerlesimYardimcisi.VarsayilanAltPanelPadding,
+                _btnIptal,
+                _btnKaydet);
+            DiyalogYerlesimYardimcisi.AltPanelTemaUygula(_altPanel, _altAyirici, TemaYoneticisi.AktifPalet);
+
+            // WinForms Dock Z-sırası: önce Fill (_layout), sonra Bottom (_altPanel).
+            Controls.Add(_layout);
+            Controls.Add(_altPanel);
 
             AcceptButton = _btnKaydet;
             CancelButton = _btnIptal;
@@ -237,6 +239,31 @@ public sealed class IcerikDuzenleFormu : XtraForm
         {
             _layout.EndUpdate();
         }
+
+        BoyutlariHesaplaVeUygula();
+    }
+
+    private void BoyutlariHesaplaVeUygula()
+    {
+        DiyalogYerlesimYardimcisi.EsnekDiyalogBoyutlariUygula(
+            this,
+            _altPanel,
+            _butonAkis,
+            minIcerikGenislik: 500,
+            minIcerikYukseklik: 440,
+            hedefBoyut: new Size(640, 720));
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        BoyutlariHesaplaVeUygula();
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        BoyutlariHesaplaVeUygula();
     }
 
     private async void IcerikDuzenleFormu_Shown(object? sender, EventArgs e)
@@ -289,7 +316,7 @@ public sealed class IcerikDuzenleFormu : XtraForm
         _cmbTip.EditValue = icerik.Tip;
         _cmbTip.Properties.ReadOnly = true; // Düzenlemede içerik tipi değiştirilemez (TPH).
         _txtYil.Text = icerik.YayinYili?.ToString() ?? string.Empty;
-        _cmbDurum.EditValue = icerik.Durum;
+        DurumSecenekleriniGuncelle(icerik.Tip, icerik.Durum);
         _memoOzet.Text = icerik.Aciklama ?? string.Empty;
         _txtPoster.Text = icerik.PosterYolu ?? string.Empty;
 
@@ -344,11 +371,23 @@ public sealed class IcerikDuzenleFormu : XtraForm
 
             _itemHedefSaat.Visibility = oyunMi ? LayoutVisibility.Always : LayoutVisibility.Never;
             _itemOynananSaat.Visibility = oyunMi ? LayoutVisibility.Always : LayoutVisibility.Never;
+
+            var seciliDurum = _cmbDurum.EditValue is IzlemeDurumu d ? d : IzlemeDurumu.Izlenecek;
+            DurumSecenekleriniGuncelle(tip, seciliDurum);
         }
         finally
         {
             _layout.EndUpdate();
         }
+    }
+
+    private void DurumSecenekleriniGuncelle(IcerikTipi tip, IzlemeDurumu seciliDurum)
+    {
+        _cmbDurum.Properties.Items.Clear();
+        foreach (var durum in Enum.GetValues<IzlemeDurumu>())
+            _cmbDurum.Properties.Items.Add(new ImageComboBoxItem(GorunumYardimcisi.DurumMetni(durum, tip), durum));
+
+        _cmbDurum.EditValue = seciliDurum;
     }
 
     private async void BtnKaydet_Click(object? sender, EventArgs e)
@@ -375,7 +414,7 @@ public sealed class IcerikDuzenleFormu : XtraForm
             }
 
             string baslik = _txtBaslik.Text;
-            var durum = (IzlemeDurumu)_cmbDurum.EditValue;
+            var durum = _cmbDurum.EditValue is IzlemeDurumu d ? d : IzlemeDurumu.Izlenecek;
             string? aciklama = string.IsNullOrWhiteSpace(_memoOzet.Text) ? null : _memoOzet.Text.Trim();
             string? posterYolu = string.IsNullOrWhiteSpace(_txtPoster.Text) ? null : _txtPoster.Text.Trim();
             int secilenPuan = (int)Math.Round(_ratingPuan.Rating);
@@ -489,6 +528,7 @@ public sealed class IcerikDuzenleFormu : XtraForm
         string? eskiAciklama = mevcut.Aciklama;
         string? eskiPoster = mevcut.PosterYolu;
         int? eskiSure = (mevcut as Film)?.SureDakika;
+        int eskiIzlenenDakika = (mevcut as Film)?.IzlenenDakika ?? 0;
         int? eskiSezon = (mevcut as Dizi)?.SezonSayisi;
         int eskiToplam = (mevcut as Dizi)?.ToplamBolum ?? 0;
         int eskiIzlenen = (mevcut as Dizi)?.IzlenenBolum ?? 0;
@@ -499,10 +539,11 @@ public sealed class IcerikDuzenleFormu : XtraForm
         {
             mevcut.Baslik = baslik;
             mevcut.YayinYili = yayinYili;
-            mevcut.Durum = durum;
             mevcut.Aciklama = aciklama;
             mevcut.PosterYolu = posterYolu;
 
+            // Önemli: Film süresi Durum'dan önce atanır; aksi halde Durum=Tamamlandi
+            // önce çalışıp IzlenenDakika'yı eski süreye çeker ve yeni küçük sürede yanlış hata verir.
             if (mevcut is Film film)
             {
                 int sure = Convert.ToInt32(_spinSureDakika.EditValue ?? 0);
@@ -534,6 +575,7 @@ public sealed class IcerikDuzenleFormu : XtraForm
                 oyun.OynananSaat = Convert.ToDouble(_spinOynananSaat.EditValue ?? 0);
             }
 
+            mevcut.Durum = durum;
             await _icerikServisi.GuncelleAsync(mevcut);
         }
         catch
@@ -544,7 +586,11 @@ public sealed class IcerikDuzenleFormu : XtraForm
             mevcut.Aciklama = eskiAciklama;
             mevcut.PosterYolu = eskiPoster;
 
-            if (mevcut is Film f) f.SureDakika = eskiSure;
+            if (mevcut is Film f)
+            {
+                if (eskiSure is > 0 && eskiSure >= f.IzlenenDakika) { f.SureDakika = eskiSure; f.IzlenenDakika = eskiIzlenenDakika; }
+                else { f.IzlenenDakika = eskiIzlenenDakika; f.SureDakika = eskiSure; }
+            }
             if (mevcut is Dizi d)
             {
                 d.SezonSayisi = eskiSezon;

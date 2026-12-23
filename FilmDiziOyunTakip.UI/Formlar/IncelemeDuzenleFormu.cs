@@ -1,6 +1,4 @@
 using DevExpress.XtraEditors;
-using DevExpress.XtraLayout;
-using DevExpress.XtraLayout.Utils;
 using FilmDiziOyunTakip.Business.Hatalar;
 using FilmDiziOyunTakip.Business.Servisler;
 using FilmDiziOyunTakip.Entities.Exceptions;
@@ -10,9 +8,8 @@ using FilmDiziOyunTakip.UI.Yardimcilar;
 namespace FilmDiziOyunTakip.UI.Formlar;
 
 /// <summary>
-/// Tek bir inceleme (puan + yorum) ekleme veya düzenleme diyaloğu.
+/// Tek bir inceleme (puan + yorum) ekleme veya düzenleme diyaloğu (DPI-uyumlu, yatay kaydırmasız).
 /// Puan eşlemesi IcerikDuzenleFormu ile aynıdır: 10 yıldız, tam seçim (1-10).
-/// Doğrulamayı servis/entity katmanına bırakır.
 /// </summary>
 public sealed class IncelemeDuzenleFormu : XtraForm
 {
@@ -24,6 +21,9 @@ public sealed class IncelemeDuzenleFormu : XtraForm
     private MemoEdit _memoYorum = null!;
     private SimpleButton _btnKaydet = null!;
     private SimpleButton _btnIptal = null!;
+    private Panel _altPanel = null!;
+    private Panel _altAyirici = null!;
+    private FlowLayoutPanel _butonAkis = null!;
 
     public IncelemeDuzenleFormu(
         IIncelemeServisi incelemeServisi,
@@ -40,74 +40,120 @@ public sealed class IncelemeDuzenleFormu : XtraForm
     private void ArayuzuOlustur()
     {
         Text = _mevcutInceleme is null ? "Yeni İnceleme Ekle" : "İncelemeyi Düzenle";
+        AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = false;
         MinimizeBox = false;
-        ClientSize = new Size(460, 270);
+        Padding = Padding.Empty;
 
-        var layout = new LayoutControl { Dock = DockStyle.Fill };
-        var root = layout.Root;
-        root.EnableIndentsWithoutBorders = DevExpress.Utils.DefaultBoolean.True;
-        root.Padding = new DevExpress.XtraLayout.Utils.Padding(12);
-        Controls.Add(layout);
+        var ikon = GorunumYardimcisi.UygulamaIkonuGetir();
+        if (ikon is not null)
+            Icon = ikon;
 
-        layout.BeginUpdate();
-        try
+        var icerikPanel = new Panel
         {
-            _ratingPuan = new RatingControl();
-            _ratingPuan.Properties.ItemCount = 10;
-            _ratingPuan.Properties.FirstItemValue = 1m;
-            _ratingPuan.Properties.FillPrecision = RatingItemFillPrecision.Full;
-            _ratingPuan.Rating = _mevcutInceleme?.Puan ?? 0m;
-            root.AddItem("Puan (1-10)", _ratingPuan);
+            Dock = DockStyle.Fill,
+            Padding = new Padding(18, 18, 18, 12),
+            Margin = Padding.Empty
+        };
 
-            _memoYorum = new MemoEdit { Text = _mevcutInceleme?.Metin ?? string.Empty };
-            _memoYorum.Properties.MaxLength = 4000;
-            _memoYorum.Properties.NullValuePrompt = "İsteğe bağlı yorumunuz...";
-            var itemYorum = root.AddItem("Yorum", _memoYorum);
-            itemYorum.SizeConstraintsType = SizeConstraintsType.Custom;
-            itemYorum.MinSize = new Size(0, 120);
-
-            root.AddItem(new EmptySpaceItem());
-
-            var butonGrubu = root.AddGroup();
-            butonGrubu.GroupBordersVisible = false;
-            butonGrubu.LayoutMode = LayoutMode.Table;
-            butonGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Clear();
-            butonGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Add(new ColumnDefinition(butonGrubu, 100, SizeType.Percent));
-            butonGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Add(new ColumnDefinition(butonGrubu, 110, SizeType.Absolute));
-            butonGrubu.OptionsTableLayoutGroup.ColumnDefinitions.Add(new ColumnDefinition(butonGrubu, 95, SizeType.Absolute));
-            butonGrubu.OptionsTableLayoutGroup.RowDefinitions.Clear();
-            butonGrubu.OptionsTableLayoutGroup.RowDefinitions.Add(new RowDefinition(butonGrubu, 0, SizeType.AutoSize));
-
-            var bosluk = new EmptySpaceItem();
-            bosluk.OptionsTableLayoutItem.RowIndex = 0;
-            bosluk.OptionsTableLayoutItem.ColumnIndex = 0;
-            butonGrubu.AddItem(bosluk);
-
-            _btnKaydet = new SimpleButton { Text = "Kaydet" };
-            _btnKaydet.ImageOptions.SvgImage = GorunumYardimcisi.IkonGetir(GorunumYardimcisi.IkonOnay);
-            _btnKaydet.ImageOptions.SvgImageSize = new Size(16, 16);
-            _btnKaydet.Click += async (_, _) => await KaydetAsync();
-            var itemKaydet = butonGrubu.AddItem(string.Empty, _btnKaydet);
-            itemKaydet.TextVisible = false;
-            itemKaydet.OptionsTableLayoutItem.RowIndex = 0;
-            itemKaydet.OptionsTableLayoutItem.ColumnIndex = 1;
-
-            _btnIptal = new SimpleButton { Text = "İptal", DialogResult = DialogResult.Cancel };
-            var itemIptal = butonGrubu.AddItem(string.Empty, _btnIptal);
-            itemIptal.TextVisible = false;
-            itemIptal.OptionsTableLayoutItem.RowIndex = 0;
-            itemIptal.OptionsTableLayoutItem.ColumnIndex = 2;
-
-            AcceptButton = _btnKaydet;
-            CancelButton = _btnIptal;
-        }
-        finally
+        var tablo = new TableLayoutPanel
         {
-            layout.EndUpdate();
-        }
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        tablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Puan etiketi
+        tablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // RatingControl
+        tablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Yorum etiketi
+        tablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100));  // MemoEdit
+
+        var lblPuan = new LabelControl { Text = "Puan (1-10)", Margin = new Padding(0, 0, 0, 4) };
+        _ratingPuan = new RatingControl { Margin = new Padding(0, 0, 0, 12) };
+        _ratingPuan.Properties.ItemCount = 10;
+        _ratingPuan.Properties.FirstItemValue = 1m;
+        _ratingPuan.Properties.FillPrecision = RatingItemFillPrecision.Full;
+        _ratingPuan.Rating = _mevcutInceleme?.Puan ?? 0m;
+
+        var lblYorum = new LabelControl { Text = "Yorum", Margin = new Padding(0, 0, 0, 4) };
+        _memoYorum = new MemoEdit
+        {
+            Text = _mevcutInceleme?.Metin ?? string.Empty,
+            Dock = DockStyle.Fill,
+            MinimumSize = new Size(120, 110),
+            Margin = Padding.Empty
+        };
+        _memoYorum.Properties.MaxLength = 4000;
+        _memoYorum.Properties.NullValuePrompt = "İsteğe bağlı yorumunuz...";
+
+        tablo.Controls.Add(lblPuan, 0, 0);
+        tablo.Controls.Add(_ratingPuan, 0, 1);
+        tablo.Controls.Add(lblYorum, 0, 2);
+        tablo.Controls.Add(_memoYorum, 0, 3);
+        icerikPanel.Controls.Add(tablo);
+
+        // Sabit alt buton paneli (Dock = Bottom)
+        _btnIptal = new SimpleButton
+        {
+            Text = "İptal",
+            AutoSize = true,
+            MinimumSize = new Size(96, 36),
+            Padding = new Padding(12, 0, 12, 0),
+            Margin = new Padding(10, 0, 0, 0),
+            DialogResult = DialogResult.Cancel
+        };
+
+        _btnKaydet = new SimpleButton
+        {
+            Text = "Kaydet",
+            AutoSize = true,
+            MinimumSize = new Size(112, 36),
+            Padding = new Padding(14, 0, 14, 0),
+            Margin = Padding.Empty
+        };
+        _btnKaydet.ImageOptions.SvgImage = GorunumYardimcisi.IkonGetir(GorunumYardimcisi.IkonOnay);
+        _btnKaydet.ImageOptions.SvgImageSize = new Size(16, 16);
+        _btnKaydet.Click += async (_, _) => await KaydetAsync();
+
+        (_altPanel, _altAyirici, _butonAkis) = DiyalogYerlesimYardimcisi.AltButonPaneliOlustur(
+            new Padding(18, 12, 18, 14),
+            _btnIptal,
+            _btnKaydet);
+        DiyalogYerlesimYardimcisi.AltPanelTemaUygula(_altPanel, _altAyirici, TemaYoneticisi.AktifPalet);
+
+        // Dock Z-sırası: önce Fill, sonra Bottom.
+        Controls.Add(icerikPanel);
+        Controls.Add(_altPanel);
+        AcceptButton = _btnKaydet;
+        CancelButton = _btnIptal;
+        BoyutlariHesaplaVeUygula();
+    }
+
+    private void BoyutlariHesaplaVeUygula()
+    {
+        DiyalogYerlesimYardimcisi.EsnekDiyalogBoyutlariUygula(
+            this,
+            _altPanel,
+            _butonAkis,
+            minIcerikGenislik: 440,
+            minIcerikYukseklik: 240,
+            hedefBoyut: new Size(560, 360));
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        BoyutlariHesaplaVeUygula();
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        BoyutlariHesaplaVeUygula();
     }
 
     private async Task KaydetAsync()
