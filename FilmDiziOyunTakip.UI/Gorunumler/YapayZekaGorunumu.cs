@@ -20,6 +20,13 @@ public sealed class YapayZekaGorunumu : XtraUserControl
 {
     public const string OneriUyariMetni =
         "Bu öneriler yapay zeka tarafından üretilmiştir, doğrulayınız.";
+    public const string BosKutuphaneMesaji =
+        "Önce kütüphanenize birkaç içerik ekleyin.";
+    public const string DogalAramaSonucsuzMesaji =
+        "Kütüphanenizde eşleşen içerik yok. Yeni içerik bulmak için Öneri Al ya da Keşfet sekmesini kullanın.";
+    public const string AramaNotuMetni =
+        "Bu arama yalnızca kütüphanenizde arar.";
+    public const string FiltreAnlasilamadiMetni = "Filtre anlaşılamadı";
 
     private readonly IYapayZekaServisi _yapayZekaServisi;
     private bool _islemSuruyor;
@@ -35,14 +42,68 @@ public sealed class YapayZekaGorunumu : XtraUserControl
     private TextEdit _txtDogalArama = null!;
     private SimpleButton _btnDogalAra = null!;
     private LabelControl _lblAramaDurum = null!;
+    private LabelControl _lblAramaNotu = null!;
     private LabelControl _lblAnlasilanFiltre = null!;
     private GridControl _gridArama = null!;
     private GridView _viewArama = null!;
+
+    private GroupControl _oneriGrubu = null!;
+    private GroupControl _aramaGrubu = null!;
+    private LabelControl _lblUyari = null!;
 
     public YapayZekaGorunumu(IYapayZekaServisi yapayZekaServisi)
     {
         _yapayZekaServisi = yapayZekaServisi ?? throw new ArgumentNullException(nameof(yapayZekaServisi));
         ArayuzuOlustur();
+        TemaUygula(TemaYoneticisi.AktifPalet);
+        TemaYoneticisi.TemaDegisti += TemaUygula;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            TemaYoneticisi.TemaDegisti -= TemaUygula;
+
+        base.Dispose(disposing);
+    }
+
+    private void TemaUygula(TemaRenkleri palet)
+    {
+        BackColor = palet.ArkaPlan;
+        _lblOneriDurum.Appearance.ForeColor = palet.IkincilYazi;
+        _lblAramaDurum.Appearance.ForeColor = palet.IkincilYazi;
+        _lblAramaNotu.Appearance.ForeColor = palet.IkincilYazi;
+        _lblAnlasilanFiltre.Appearance.ForeColor = palet.Vurgu;
+        _lblUyari.Appearance.ForeColor = palet.IkincilYazi;
+
+        bool ozelButon = palet.Tema != TemaSecimi.Orijinal;
+        _btnOneriAl.Appearance.BackColor = palet.Vurgu;
+        _btnOneriAl.Appearance.ForeColor = palet.VurguUzeriYazi;
+        _btnOneriAl.Appearance.Options.UseBackColor = true;
+        _btnOneriAl.Appearance.Options.UseForeColor = true;
+        _btnOneriAl.ButtonStyle = ozelButon ? BorderStyles.Simple : BorderStyles.Default;
+
+        _btnKesfetteAra.Appearance.ForeColor = palet.AnaYazi;
+        _btnKesfetteAra.Appearance.Options.UseForeColor = true;
+        _btnDogalAra.Appearance.ForeColor = palet.AnaYazi;
+        _btnDogalAra.Appearance.Options.UseForeColor = true;
+
+        foreach (var view in new[] { _viewOneri, _viewArama })
+        {
+            view.Appearance.Row.BackColor = palet.KartYuzeyi;
+            view.Appearance.Row.ForeColor = palet.AnaYazi;
+            view.Appearance.EvenRow.BackColor = palet.ZebraSatirArkaPlan;
+            view.Appearance.EvenRow.ForeColor = palet.AnaYazi;
+            view.Appearance.FocusedRow.BackColor = palet.SeciliSatirArkaPlan;
+            view.Appearance.FocusedRow.ForeColor = palet.AnaYazi;
+            view.Appearance.Empty.BackColor = palet.KartYuzeyi;
+            view.Appearance.HorzLine.BackColor = palet.KenarRengi;
+            view.Appearance.HeaderPanel.BackColor = palet.UstBarArkaPlan;
+            view.Appearance.HeaderPanel.ForeColor = palet.AnaYazi;
+            view.Appearance.HeaderPanel.Options.UseBackColor = true;
+            view.Appearance.HeaderPanel.Options.UseForeColor = true;
+            view.Invalidate();
+        }
     }
 
     /// <summary>
@@ -66,7 +127,7 @@ public sealed class YapayZekaGorunumu : XtraUserControl
             parcalar.Add(GorunumYardimcisi.TipMetni(tip));
 
         if (filtre.Durum is IzlemeDurumu durum)
-            parcalar.Add(GorunumYardimcisi.DurumMetni(durum));
+            parcalar.Add(GorunumYardimcisi.DurumMetni(durum, filtre.Tip));
 
         if (!string.IsNullOrWhiteSpace(filtre.TurAdi))
             parcalar.Add(filtre.TurAdi);
@@ -94,7 +155,7 @@ public sealed class YapayZekaGorunumu : XtraUserControl
             parcalar.Add($"\"{filtre.AnahtarKelime}\"");
 
         return parcalar.Count == 0
-            ? "Anlaşılan filtre: Genel (tüm içerikler)"
+            ? FiltreAnlasilamadiMetni
             : $"Anlaşılan filtre: {string.Join(", ", parcalar)}";
     }
 
@@ -114,14 +175,14 @@ public sealed class YapayZekaGorunumu : XtraUserControl
         anaTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         anaTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var oneriPaneli = OneriPaneliOlustur();
-        oneriPaneli.Margin = new Padding(0, 0, 6, 0);
+        _oneriGrubu = OneriPaneliOlustur();
+        _oneriGrubu.Margin = new Padding(0, 0, 6, 0);
 
-        var aramaPaneli = DogalAramaPaneliOlustur();
-        aramaPaneli.Margin = new Padding(6, 0, 0, 0);
+        _aramaGrubu = DogalAramaPaneliOlustur();
+        _aramaGrubu.Margin = new Padding(6, 0, 0, 0);
 
-        anaTablo.Controls.Add(oneriPaneli, 0, 0);
-        anaTablo.Controls.Add(aramaPaneli, 1, 0);
+        anaTablo.Controls.Add(_oneriGrubu, 0, 0);
+        anaTablo.Controls.Add(_aramaGrubu, 1, 0);
         Controls.Add(anaTablo);
     }
 
@@ -151,15 +212,17 @@ public sealed class YapayZekaGorunumu : XtraUserControl
             Padding = new Padding(0)
         };
         ustTablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        ustTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 115));
-        ustTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        ustTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128));
+        ustTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 146));
         ustTablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         _btnOneriAl = new SimpleButton
         {
             Text = "Öneri Al",
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 4, 8, 4)
+            MinimumSize = new Size(112, 30),
+            Margin = new Padding(0, 4, 8, 4),
+            AllowFocus = false
         };
         _btnOneriAl.ImageOptions.SvgImage = GorunumYardimcisi.IkonGetir(GorunumYardimcisi.IkonYenile);
         _btnOneriAl.ImageOptions.SvgImageSize = new Size(16, 16);
@@ -169,8 +232,10 @@ public sealed class YapayZekaGorunumu : XtraUserControl
         {
             Text = "Keşfet'te Ara",
             Dock = DockStyle.Fill,
+            MinimumSize = new Size(130, 30),
             Enabled = false,
-            Margin = new Padding(0, 4, 8, 4)
+            Margin = new Padding(0, 4, 8, 4),
+            AllowFocus = false
         };
         _btnKesfetteAra.Click += (_, _) => KesfetteAraTetikle();
 
@@ -194,13 +259,13 @@ public sealed class YapayZekaGorunumu : XtraUserControl
             BorderStyle = BorderStyles.NoBorder,
             Padding = new Padding(0, 6, 0, 0)
         };
-        var lblUyari = new LabelControl
+        _lblUyari = new LabelControl
         {
             Text = OneriUyariMetni,
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None
         };
-        altUyariPanel.Controls.Add(lblUyari);
+        altUyariPanel.Controls.Add(_lblUyari);
 
         // Öneri grid'i: Başlık, Tip, Gerekçe (platform sütunu YOK)
         _gridOneri = new GridControl { Dock = DockStyle.Fill };
@@ -233,7 +298,7 @@ public sealed class YapayZekaGorunumu : XtraUserControl
         var ustPanel = new PanelControl
         {
             Dock = DockStyle.Top,
-            Height = 72,
+            Height = 90,
             BorderStyle = BorderStyles.NoBorder,
             Padding = new Padding(0, 0, 0, 6)
         };
@@ -281,15 +346,25 @@ public sealed class YapayZekaGorunumu : XtraUserControl
         aramaTablo.Controls.Add(_btnDogalAra, 1, 0);
         aramaTablo.Controls.Add(_lblAramaDurum, 2, 0);
 
+        _lblAramaNotu = new LabelControl
+        {
+            Text = AramaNotuMetni,
+            Dock = DockStyle.Top,
+            Height = 20,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Padding = new Padding(2, 2, 0, 0)
+        };
+
         _lblAnlasilanFiltre = new LabelControl
         {
-            Text = "Anlaşılan filtre: -",
+            Text = "Henüz arama yapılmadı.",
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None,
             Padding = new Padding(2, 4, 0, 0)
         };
 
         ustPanel.Controls.Add(_lblAnlasilanFiltre);
+        ustPanel.Controls.Add(_lblAramaNotu);
         ustPanel.Controls.Add(aramaTablo);
 
         // Doğal dil arama sonuç grid'i: Başlık, Tip, Yıl, Durum, Ortalama Puan
@@ -302,7 +377,7 @@ public sealed class YapayZekaGorunumu : XtraUserControl
         SutunEkle(_viewArama, nameof(IcerikListeSatiri.OrtalamaPuanMetni), "Ortalama Puan", 90, HorzAlignment.Center);
 
         _viewArama.CustomDrawEmptyForeground += (_, e) =>
-            BosListeCiz(_viewArama, e, "Eşleşen içerik bulunamadı");
+            BosListeCiz(_viewArama, e, DogalAramaSonucsuzMesaji);
 
         grup.Controls.Add(_gridArama);
         grup.Controls.Add(ustPanel);
@@ -315,6 +390,7 @@ public sealed class YapayZekaGorunumu : XtraUserControl
             return;
 
         IslemDurumuAyarla(true, oneriMesaji: "Düşünüyor...", aramaMesaji: null);
+        string sonucMesaji = string.Empty;
         try
         {
             var oneriler = await _yapayZekaServisi.OneriAlAsync(5);
@@ -324,22 +400,28 @@ public sealed class YapayZekaGorunumu : XtraUserControl
             if (satirlar.Count > 0)
             {
                 _viewOneri.FocusedRowHandle = 0;
-                _lblOneriDurum.Text = $"{satirlar.Count} öneri geldi.";
+                sonucMesaji = $"{satirlar.Count} öneri geldi.";
             }
             else
             {
-                _lblOneriDurum.Text = "Öneri bulunamadı.";
+                sonucMesaji = "Öneri bulunamadı.";
             }
         }
         catch (ServisHatasi ex)
         {
             _gridOneri.DataSource = null;
-            _lblOneriDurum.Text = "Hata oluştu.";
+            sonucMesaji = string.Empty;
             GorunumYardimcisi.HataGoster(this, ex.Message);
+        }
+        catch (Exception)
+        {
+            _gridOneri.DataSource = null;
+            sonucMesaji = string.Empty;
+            GorunumYardimcisi.HataGoster(this, "Öneri alınırken beklenmeyen bir hata oluştu.");
         }
         finally
         {
-            IslemDurumuAyarla(false, oneriMesaji: _lblOneriDurum.Text, aramaMesaji: null);
+            IslemDurumuAyarla(false, oneriMesaji: sonucMesaji, aramaMesaji: null);
         }
     }
 
@@ -356,28 +438,37 @@ public sealed class YapayZekaGorunumu : XtraUserControl
         }
 
         IslemDurumuAyarla(true, oneriMesaji: null, aramaMesaji: "Düşünüyor...");
+        string sonucMesaji = string.Empty;
         try
         {
             var sonuc = await _yapayZekaServisi.DogalDilIleDetayliAraAsync(sorgu);
-            _lblAnlasilanFiltre.Text = FiltreOzetiMetniOlustur(sonuc.Filtre);
+            string filtreOzeti = FiltreOzetiMetniOlustur(sonuc.Filtre);
+            _lblAnlasilanFiltre.Text = string.IsNullOrWhiteSpace(filtreOzeti) ? FiltreAnlasilamadiMetni : filtreOzeti;
 
             var satirlar = sonuc.Sonuclar.Select(IcerikListeSatiri.Olustur).ToList();
             _gridArama.DataSource = satirlar;
 
-            _lblAramaDurum.Text = satirlar.Count == 0
-                ? "Sonuç yok."
+            sonucMesaji = satirlar.Count == 0
+                ? "Eşleşme yok."
                 : $"{satirlar.Count} içerik.";
         }
         catch (ServisHatasi ex)
         {
             _gridArama.DataSource = null;
-            _lblAnlasilanFiltre.Text = "Anlaşılan filtre: -";
-            _lblAramaDurum.Text = "Hata oluştu.";
+            _lblAnlasilanFiltre.Text = FiltreAnlasilamadiMetni;
+            sonucMesaji = string.Empty;
             GorunumYardimcisi.HataGoster(this, ex.Message);
+        }
+        catch (Exception)
+        {
+            _gridArama.DataSource = null;
+            _lblAnlasilanFiltre.Text = FiltreAnlasilamadiMetni;
+            sonucMesaji = string.Empty;
+            GorunumYardimcisi.HataGoster(this, "Doğal dil araması sırasında beklenmeyen bir hata oluştu.");
         }
         finally
         {
-            IslemDurumuAyarla(false, oneriMesaji: null, aramaMesaji: _lblAramaDurum.Text);
+            IslemDurumuAyarla(false, oneriMesaji: null, aramaMesaji: sonucMesaji);
         }
     }
 
@@ -454,7 +545,7 @@ public sealed class YapayZekaGorunumu : XtraUserControl
             e.Bounds.X + (e.Bounds.Width - boyut.Width) / 2f,
             e.Bounds.Y + (e.Bounds.Height - boyut.Height) / 2f);
 
-        using var firca = new SolidBrush(Color.Gray);
+        using var firca = new SolidBrush(TemaYoneticisi.AktifPalet.IkincilYazi);
         e.Cache.DrawString(mesaj, font, firca, konum);
     }
 }
