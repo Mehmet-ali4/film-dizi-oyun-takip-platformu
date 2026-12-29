@@ -1,92 +1,123 @@
-# CinePlay Track — Film, Dizi ve Oyun Takip ve Keşif Platformu
+# CinePlay Track
 
-Film, dizi ve oyunları tek yerde takip etmeyi, dakika/bölüm/saat bazlı ilerleme kaydetmeyi, puan ve inceleme yazmayı, Türkiye platformlarını görmeyi, özel listeler ve istatistikler oluşturmayı ve yapay zeka ile öneri almayı sağlayan Windows masaüstü uygulaması.
+**Film, dizi ve oyun takip ve keşif platformu** · Nesne Tabanlı Programlama dönem projesi
 
-> Nesne Tabanlı Programlama dersi dönem projesi.
+CinePlay Track, bir filmin kaçıncı dakikasında, dizinin hangi bölümünde kaldığınızı ve bir oyuna kaç saat ayırdığınızı tek bir Windows uygulamasında gösterir. İçerikleri elle ekleyebilir, özel listeler oluşturabilir, inceleme yazabilir ve kütüphanenize göre öneri alabilirsiniz.
 
-## Teknolojiler
+**İlk kullanım için API anahtarı gerekmez.** Kütüphane ve İstatistik yerel verilerle çalışır. Keşfet, çevrim içi platform ve yorum sorguları ile yapay zekâ özellikleri için ilgili servisi yapılandırın.
 
-- C# / .NET 10, Windows Forms (`PerMonitorV2` DPI)
-- DevExpress WinForms 26.1.5 (`WXI` tema: Koyu, Açık, Orijinal)
-- SQLite + Entity Framework Core 10 (Code First + Migrations)
-- `Microsoft.Extensions.Configuration` (gizli anahtar ve ayar yönetimi)
-- `HttpClient` + `System.Text.Json` (TMDB, RAWG, Gemini / Claude REST API'leri)
+## Özellikler
 
-## Proje Yapısı
+| Ekran | Yapabilecekleriniz |
+| --- | --- |
+| **Kütüphane** | İçerik ekleyin, düzenleyin, silin ve başlık, durum, tip, tür veya platforma göre arayın. Sağ tık menüsünden ilerlemeyi güncelleyin, listeye ekleyin veya platform bilgilerini yenileyin. |
+| **İncelemeler** | 1–10 arasında puan verin ve kişisel incelemelerinizi yönetin. TMDB topluluk yorumları ayrı gösterilir ve kişisel ortalamayı etkilemez. |
+| **Keşfet** | TMDB'de film ve dizi, RAWG'de oyun arayın. Popüler ve yaklaşan içerikleri inceleyin. Seçtiğiniz yapımı kütüphaneye aktarın. |
+| **İstatistik** | Toplam içerik, tamamlananlar, ortalama puan ve aktif takip kartlarını inceleyin. Tür, durum, platform ve tamamlanma yılı dağılımlarını görün. |
+| **Yapay Zeka** | Kütüphanenizden hareketle öneri alın. “En fazla 90 dakikalık komedi filmleri” gibi bir cümleyi filtreye dönüştürüp kendi kayıtlarınızda arayın. |
 
-| Proje | Görevi |
-|---|---|
-| `FilmDiziOyunTakip.Entities` | Varlık sınıfları (`Icerik`, `Film`, `Dizi`, `Oyun`), enum'lar, interface'ler, özel exception (`DogrulamaHatasi`) |
-| `FilmDiziOyunTakip.Data` | `AppDbContext`, EF Core migration'ları, `AyarYukleyici`, `VeritabaniHazirlayici`, repository'ler (`EfRepository<T>`, `IcerikRepository`) |
-| `FilmDiziOyunTakip.Business` | İş kuralları, servisler, hata hiyerarşisi, TMDB/RAWG istemcileri, Gemini/Claude stratejileri, `UygulamaServisleri` |
-| `FilmDiziOyunTakip.UI` | Windows Forms + DevExpress arayüzü (`CinePlay Track.exe`), tema sistemi, poster önbelleği, tek örnek kontrolü |
+Üst çubuktan **Koyu**, **Açık** ve **Orijinal** temalar arasında geçiş yapabilirsiniz. Tema tercihi sonraki açılışta hatırlanır.
 
-## Ekran Görüntüleri
+## Kurulum ve çalıştırma
 
-> *(Ekran görüntüleri buraya eklenecek: Kütüphane, Keşfet, İstatistik, Yapay Zeka.)*
+Windows'ta Visual Studio 2026, **.NET masaüstü geliştirme** iş yükü, .NET 10 SDK ve projenin kullandığı DevExpress WinForms 26.1.5 paketlerine erişim gerekir. Projeyi [GitHub'dan](https://github.com/Mehmet-ali4/film-dizi-oyun-takip-platformu) indirin veya klonlayın. Aşağıdaki PowerShell komutlarını `FilmDiziOyunTakip.slnx` dosyasının bulunduğu klasörde çalıştırın.
 
-## Uygulamayı Çalıştırma
+### Visual Studio ile F5
 
-### a) Visual Studio ile Çalıştırma (F5)
+1. `FilmDiziOyunTakip.slnx` çözümünü açın ve NuGet paketlerinin geri yüklenmesini bekleyin.
+2. Çözüm Gezgini'nde `FilmDiziOyunTakip.UI` projesini başlangıç projesi olarak ayarlayın.
+3. Çevrim içi özellikleri kullanacaksanız aşağıdaki ayarları derlemeden önce yapın.
+4. **F5** tuşuna basın. Uygulama açılırken bekleyen EF Core migration'ları uygulanır. İlk kurulumda temel tür ve platform kayıtları oluşturulur.
 
-1. Depoyu klonla ve `FilmDiziOyunTakip.slnx` çözümünü Visual Studio 2026 ile aç.
-2. Başlangıç projesi olarak `FilmDiziOyunTakip.UI` projesini seç.
-3. **F5** tuşuna bas; uygulama açılışta bekleyen migration'ları otomatik uygular ve temel tür/platform verilerini ekler.
+Ayar dosyası yoksa açılışta bilgi mesajı görünür. Yerel özellikleri denemek için Kütüphane'de **Ctrl+N** ile bir içerik ekleyin, ardından **Ctrl+U** ile ilerlemeyi kaydedin.
 
-### b) Bağımsız Exe Üretme (`yayinla.ps1`)
+### TMDB, RAWG ve Gemini ayarları
 
-Proje kök klasöründe PowerShell açıp çalıştır:
+Kök dizinde henüz bir `appsettings.json` yoksa örnek dosyadan oluşturun. Aşağıdaki komut mevcut ayarlarınızın üzerine yazmaz.
 
 ```powershell
-# Anahtarsız temiz paket (paylaşılabilir, içinde appsettings.json bulunmaz)
-.\yayinla.ps1
+if (-not (Test-Path -LiteralPath .\appsettings.json)) {
+    Copy-Item -LiteralPath .\appsettings.example.json -Destination .\appsettings.json
+}
+```
 
-# Kendi bilgisayarında kullanmak için gerçek appsettings.json dosyasını da kopyalayarak
+Yalnızca yerel `appsettings.json` dosyasında kullanmak istediğiniz servisin alanlarını doldurun. Tablodaki iki nokta, JSON içindeki bölüm ile alanı ayırır.
+
+| Servis | Nereden alınır? | Ayar alanı |
+| --- | --- | --- |
+| TMDB | [TMDB hesap ayarları](https://www.themoviedb.org/settings/api) sayfasındaki **API Read Access Token** | `Tmdb:ReadAccessToken` |
+| RAWG | [RAWG API](https://rawg.io/apidocs) sayfasındaki geliştirici anahtarı | `Rawg:ApiKey` |
+| Gemini | [Google AI Studio](https://aistudio.google.com/app/apikey) üzerinden alınan anahtar ve hesabınızda kullanılabilen model | `Ai:ApiKey`, `Ai:Saglayici` ve `Ai:Model` |
+
+Gemini için sağlayıcıyı `Gemini` olarak bırakın. Model bulunamazsa `Ai:Model` alanını kontrol edin. Visual Studio ile çalışırken değişiklikten sonra yeniden derleyin. Uygulama ayarları açılışta çalıştırılabilir dosyanın yanından okur.
+
+**Gizlilik.** Gerçek ayar dosyasını ve özel ayarları içeren çıktı klasörlerini paylaşmayın. Öneri istendiğinde içerik başlıklarını ve yüksek puanlı kayıtları içeren bir özet, doğal dille aramada ise sorgunuz ve filtre seçenekleri seçili yapay zekâ servisine gönderilir. Arama sonuçları yerel veritabanından alınır.
+
+### Masaüstü uygulaması ve kısayol
+
+**Dikkat.** `yayinla.ps1` her çalıştığında mevcut `publish\` klasörünü silip yeniden oluşturur. Yalnızca bu klasörde tuttuğunuz kişisel dosyaları önceden koruyun. Aşağıdaki iki yayın komutundan ihtiyacınıza uygun olanı seçin.
+
+Özel ayarlar olmadan yayınlamak için
+
+```powershell
+.\yayinla.ps1
+```
+
+Kendi bilgisayarınızda, kökteki yerel ayarları da çıktıya kopyalamak için
+
+```powershell
 .\yayinla.ps1 -AnahtarlariKopyala
 ```
 
-Çıktı repo kökündeki `publish\` klasörüne (.NET 10, `win-x64`, self-contained, klasör olarak) üretilir. `publish\` klasörü `.gitignore` ile git dışında tutulur.
+Betik Release yapılandırmasında `win-x64` için .NET çalışma zamanını içeren bir klasör üretir. Dosyaları bir arada tutun. Varsayılan yayın örnek ayar dosyasını içerir. Çevrim içi özellikleri sonradan etkinleştirmek için örneğin bir kopyasını exe'nin yanında `appsettings.json` adıyla düzenleyebilirsiniz.
 
-### c) Exe veya Masaüstü Kısayoluyla Açma
+Yayın başarıyla tamamlandıktan sonra `publish\CinePlay Track.exe` dosyasını açın veya masaüstü kısayolunu oluşturun.
 
-- Doğrudan `publish\CinePlay Track.exe` dosyasına çift tıklayabilirsin.
-- Masaüstü kısayolu oluşturmak için:
-
-  ```powershell
-  .\kisayol-olustur.ps1
-  ```
-
-  Bu betik Masaüstü'ne `logo.ico` simgeli **"CinePlay Track"** kısayolunu oluşturur. Uygulama açıkken ikinci kez başlatılırsa yeni kopya açılmaz, açık pencere öne getirilir.
-
-### d) API Anahtarlarını Girme
-
-1. `appsettings.example.json` dosyasını `appsettings.json` olarak kopyala (Visual Studio için repo köküne; yayınlanmış exe için `publish\` klasörüne).
-2. `appsettings.json` git'e girmez; gerçek anahtarlarını asla commit'leme veya paylaşma.
-3. İlgili servislerden aldığın anahtarları doldur:
-   - **TMDB (Film/Dizi + Türkiye platformları):** https://www.themoviedb.org/settings/api (`Tmdb:ReadAccessToken`)
-   - **RAWG (Oyun + mağaza/platformlar):** https://rawg.io/apidocs (`Rawg:ApiKey`)
-   - **Gemini (Yapay zeka öneri & doğal dil arama):** https://aistudio.google.com/app/apikey (`Ai:ApiKey`, `Ai:Model`)
-
-> `appsettings.json` yoksa da uygulama çökmez: açılışta bir kez bilgi mesajı verir; **Kütüphane** ve **İstatistik** sekmeleri anahtarsız çalışır.
-
-### e) Veritabanı Konumu
-
-Veritabanı otomatik olarak kullanıcı klasöründe oluşturulur:
-
-```text
-%LOCALAPPDATA%\FilmDiziOyunTakip\kutuphane.db
+```powershell
+.\kisayol-olustur.ps1
 ```
 
-Debug, Release, yayınlanmış exe ve `dotnet ef` komutları aynı veritabanını kullanır; `bin\` veya `publish\` silinse bile veriler korunur.
+Kısayol doğrudan bu exe'yi hedefler ve varsa `publish\Resources\logo.ico` simgesini kullanır. Depoyu taşırsanız kısayolu yeniden oluşturun. Uygulama zaten açıksa ikinci başlatma mevcut pencereyi öne getirir.
 
-Arayüz tema tercihi ve poster önbelleği de aynı klasörde tutulur (`arayuz.json` ve `posterler\`).
+**DevExpress denemesi.** Deneme lisansıyla derleme sırasında `DX1000` ve `DX1001` uyarıları görülebilir. Deneme süresi dolduğunda açılış uyarısını kapatarak uygulamadaki işlemlere devam edebilirsiniz. Derleyici, deneme sürümüyle oluşturulan çıktıların yeniden dağıtımına izin verilmediğini bildirir.
 
-### f) DevExpress Deneme Sürümü Notu
+### Yerel veriler
 
-Kurulu DevExpress WinForms 26.1.5 deneme lisansıyla derlendiğinde derlemede `DX1000` uyarısı ve uygulama açılışında deneme sürümü bilgilendirme penceresi görünebilir. Lisanslı bir DevExpress aboneliği tanımlandığında bu uyarı kalkar.
+Varsayılan veri klasörü `%LOCALAPPDATA%\FilmDiziOyunTakip\` altındadır. Kütüphane `kutuphane.db` dosyasında, tema tercihi `arayuz.json` dosyasında, posterler `posterler\` klasöründe saklanır. Varsayılan ayarlarda Visual Studio ve yayımlanan uygulama aynı kütüphaneyi kullanır. Yeniden yayınlama bu verileri silmez.
 
-## Kaynak ve Atıflar
+## Teknolojiler ve mimari
+
+- C# ve .NET 10, Windows Forms, PerMonitorV2, DevExpress WinForms 26.1.5 ve WXI temaları
+- SQLite, Entity Framework Core 10.0.16, Code First ve Migrations
+- Microsoft.Extensions.Configuration.Json, HttpClient ve System.Text.Json
+- TMDB, RAWG ve Gemini servisleri. Yapay zekâ katmanında ayrıca Claude sağlayıcısı bulunur.
+
+| Proje | Sorumluluk |
+| --- | --- |
+| [Entities](FilmDiziOyunTakip.Entities/) | Soyut `Icerik` sınıfı, `Film`, `Dizi` ve `Oyun` alt sınıfları, doğrulama kuralları ve ilerleme hesapları |
+| [Data](FilmDiziOyunTakip.Data/) | `AppDbContext`, SQLite eşlemeleri, migration'lar, ayar yükleme ve `EfRepository<T>` |
+| [Business](FilmDiziOyunTakip.Business/) | İçerik, inceleme, liste ve istatistik servisleri, dış kaynak istemcileri ve yapay zekâ sağlayıcıları |
+| [UI](FilmDiziOyunTakip.UI/) | `AnaForm`, görünümler, diyaloglar, tema yönetimi, tek örnek denetimi ve poster önbelleği |
+
+`Film`, `Dizi` ve `Oyun` kayıtları tek `Icerik` tablosunda tutulur. `IcerikTipi` sütunu ilgili sınıfı belirler. İçerikler türlere, platformlara ve listelere üç ara tabloyla bağlanır. İncelemeler ve ilerleme kayıtları içeriğe bağlı ayrı tablolardadır.
+
+## Kütüphane kısayolları
+
+| Kısayol | İşlem |
+| --- | --- |
+| Ctrl+N | İçerik ekle |
+| F2 | Seçili içeriği düzenle |
+| Ctrl+U | İlerlemeyi güncelle |
+| Ctrl+I | İncelemeleri aç |
+| F5 | Listeyi yenile |
+| Delete | Seçili içeriği sil |
+
+## Ekran görüntüleri
+
+[DOLDURULACAK: `docs/ekran-goruntuleri/` altına Kütüphane'nin Koyu, Açık ve Orijinal görünümleri, sağ tık menüsü, İlerlemeyi Güncelle, İncelemeler, Keşfet, İstatistik, Yapay Zeka ve Hakkında ekranları eklenecek.]
+
+## Veri kaynakları ve atıflar
 
 - This product uses the TMDB API but is not endorsed or certified by TMDB.
 - Oyun verileri RAWG.io'dan alınır.
-- Platform verileri TMDB (JustWatch) ve RAWG'den alınır.
+- Film ve dizi platform bilgileri TMDB üzerinden JustWatch'tan, oyun mağazası ve platform bilgileri RAWG'den alınır.
