@@ -405,66 +405,31 @@ public sealed class IstatistikGorunumu : XtraUserControl
     /// <summary>Üst satırdaki sade KPI özet kartı.</summary>
     private sealed class OzetKarti : PanelControl
     {
-        private readonly Panel _vurguCizgisi;
-        private readonly LabelControl _lblBaslik;
-        private readonly LabelControl _lblDeger;
-        private readonly LabelControl _lblAlt;
+        private readonly Panel _vurguCizgisi = new() { Dock = DockStyle.Left };
+        private readonly TableLayoutPanel _tablo = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3 };
+        private readonly Label _lblBaslik;
+        private readonly Label _lblDeger;
+        private readonly Label _lblAlt;
+        private readonly PictureEdit _ikon;
+        private bool _olculuyor;
 
         public OzetKarti(string baslik, string deger, string altYazi, string ikonAnahtari)
         {
             Dock = DockStyle.Fill;
             BorderStyle = BorderStyles.Simple;
-            Padding = new Padding(14, 12, 14, 10);
+            _tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            _tablo.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            for (int i = 0; i < 3; i++)
+                _tablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            _vurguCizgisi = new Panel
+            _lblBaslik = EtiketOlustur(baslik, 9f);
+            _lblDeger = EtiketOlustur(deger, 21f, FontStyle.Bold);
+            _lblAlt = EtiketOlustur(altYazi, 8.2f);
+            _ikon = new PictureEdit
             {
-                Dock = DockStyle.Left,
-                Width = 4
-            };
-
-            var tablo = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                RowCount = 3,
-                Padding = new Padding(10, 0, 0, 0),
-                Margin = new Padding(0)
-            };
-            tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32));
-            tablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            tablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            tablo.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-
-            _lblBaslik = new LabelControl
-            {
-                Text = baslik,
-                Dock = DockStyle.Fill,
-                AutoSizeMode = LabelAutoSizeMode.None
-            };
-            _lblBaslik.Appearance.Font = new Font(_lblBaslik.Appearance.Font.FontFamily, 9f, FontStyle.Regular);
-
-            _lblDeger = new LabelControl
-            {
-                Text = deger,
-                Dock = DockStyle.Fill,
-                AutoSizeMode = LabelAutoSizeMode.None
-            };
-            _lblDeger.Appearance.Font = new Font(_lblDeger.Appearance.Font.FontFamily, 21f, FontStyle.Bold);
-            _lblDeger.Appearance.TextOptions.VAlignment = VertAlignment.Center;
-
-            _lblAlt = new LabelControl
-            {
-                Text = altYazi,
-                Dock = DockStyle.Fill,
-                AutoSizeMode = LabelAutoSizeMode.None
-            };
-            _lblAlt.Appearance.Font = new Font(_lblAlt.Appearance.Font.FontFamily, 8.2f, FontStyle.Regular);
-
-            var ikon = new PictureEdit
-            {
-                Dock = DockStyle.Top,
-                Height = 28,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Margin = Padding.Empty,
+                SvgImage = GorunumYardimcisi.IkonGetir(ikonAnahtari),
                 Properties =
                 {
                     ReadOnly = true,
@@ -474,26 +439,74 @@ public sealed class IstatistikGorunumu : XtraUserControl
                     NullText = string.Empty
                 }
             };
-            ikon.SvgImage = GorunumYardimcisi.IkonGetir(ikonAnahtari);
-            ikon.BackColor = Color.Transparent;
-            ikon.Properties.Appearance.BackColor = Color.Transparent;
-            ikon.Properties.Appearance.Options.UseBackColor = true;
+            _ikon.Properties.Appearance.BackColor = Color.Transparent;
+            _ikon.Properties.Appearance.Options.UseBackColor = true;
 
-            tablo.Controls.Add(_lblBaslik, 0, 0);
-            tablo.Controls.Add(ikon, 1, 0);
-            tablo.SetRowSpan(ikon, 2);
-            tablo.Controls.Add(_lblDeger, 0, 1);
-            tablo.Controls.Add(_lblAlt, 0, 2);
-            tablo.SetColumnSpan(_lblAlt, 2);
-
-            Controls.Add(tablo);
+            _tablo.Controls.Add(_lblBaslik, 0, 0);
+            _tablo.Controls.Add(_ikon, 1, 0);
+            _tablo.Controls.Add(_lblDeger, 0, 1);
+            _tablo.SetColumnSpan(_lblDeger, 2);
+            _tablo.Controls.Add(_lblAlt, 0, 2);
+            _tablo.SetColumnSpan(_lblAlt, 2);
+            Controls.Add(_tablo);
             Controls.Add(_vurguCizgisi);
+
+            ParentChanged += (_, _) => BoyutlariGuncelle();
+            SizeChanged += (_, _) => BoyutlariGuncelle();
+            VisibleChanged += (_, _) => BoyutlariGuncelle();
+            DpiChangedAfterParent += (_, _) => BoyutlariGuncelle();
+        }
+
+        private Label EtiketOlustur(string metin, float punto, FontStyle stil = FontStyle.Regular) => new()
+        {
+            Text = metin,
+            Font = new Font(Font.FontFamily, punto, stil),
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty,
+            UseMnemonic = false
+        };
+
+        private void BoyutlariGuncelle()
+        {
+            if (_olculuyor || IsDisposed || Disposing || Parent is not TableLayoutPanel satir)
+                return;
+
+            _olculuyor = true;
+            try
+            {
+                int Olcek(int piksel) => LogicalToDeviceUnits(piksel);
+                Padding = new Padding(Olcek(12), Olcek(10), Olcek(12), Olcek(10));
+                _vurguCizgisi.Width = Olcek(4);
+                _tablo.Padding = new Padding(Olcek(8), 0, 0, 0);
+                _lblDeger.Margin = new Padding(0, Olcek(2), 0, Olcek(2));
+                int ikonBoyu = _lblBaslik.GetPreferredSize(Size.Empty).Height + Olcek(4);
+                _ikon.Size = new Size(ikonBoyu, ikonBoyu);
+
+                // Dar hücrede başlık ve açıklama alt satıra geçebilir.
+                int genislik = Math.Max(1, DisplayRectangle.Width - _vurguCizgisi.Width - _tablo.Padding.Horizontal);
+                int baslik = _lblBaslik.GetPreferredSize(new Size(Math.Max(1, genislik - ikonBoyu), 0)).Height;
+                int deger = _lblDeger.GetPreferredSize(new Size(genislik, 0)).Height;
+                int alt = _lblAlt.GetPreferredSize(new Size(genislik, 0)).Height;
+                int yukseklik = Math.Max(baslik, ikonBoyu) + deger + _lblDeger.Margin.Vertical + alt;
+                MinimumSize = new Size(0, yukseklik + Padding.Vertical + Olcek(6));
+
+                // Dış tablo tek satırlı. Dock.Fill dört kartı en yüksek kartla eşitler.
+                satir.Height = satir.Controls.OfType<OzetKarti>()
+                    .Max(kart => kart.MinimumSize.Height + kart.Margin.Vertical);
+            }
+            finally
+            {
+                _olculuyor = false;
+            }
         }
 
         public void Guncelle(string deger, string altYazi)
         {
             _lblDeger.Text = deger;
             _lblAlt.Text = altYazi;
+            BoyutlariGuncelle();
         }
 
         public void TemaUygula(TemaRenkleri palet, Color vurguRengi)
@@ -502,11 +515,12 @@ public sealed class IstatistikGorunumu : XtraUserControl
             Appearance.BorderColor = palet.KenarRengi;
             Appearance.Options.UseBackColor = true;
             Appearance.Options.UseBorderColor = true;
-
+            _tablo.BackColor = palet.KartYuzeyi;
             _vurguCizgisi.BackColor = vurguRengi;
-            _lblBaslik.Appearance.ForeColor = palet.IkincilYazi;
-            _lblDeger.Appearance.ForeColor = palet.AnaYazi;
-            _lblAlt.Appearance.ForeColor = palet.IkincilYazi;
+            _lblBaslik.ForeColor = palet.IkincilYazi;
+            _lblDeger.ForeColor = palet.AnaYazi;
+            _lblAlt.ForeColor = palet.IkincilYazi;
+            BoyutlariGuncelle();
         }
     }
 
