@@ -32,6 +32,7 @@ public sealed class AnaForm : XtraForm
 
     // Üst bar kontrolleri
     private PanelControl _ustBar = null!;
+    private bool _ustBarYenilemeBekliyor;
     private Panel _ustBarAltCizgi = null!;
     private LabelControl _lblMarka = null!;
     private readonly Dictionary<Sekme, SekmeButonu> _sekmeButonlari = [];
@@ -62,6 +63,18 @@ public sealed class AnaForm : XtraForm
         TemaUygula(TemaYoneticisi.AktifPalet);
         TemaYoneticisi.TemaDegisti += TemaUygula;
         Shown += AnaForm_Shown;
+
+        // Alt+Tab ile dönüşte boyut değişmez. Görev çubuğundan dönüşte ise
+        // pencere etkinleştiğinde hâlâ simge durumunda olabilir.
+        Activated += (_, _) => UstBariYenile();
+        bool simgeDurumundaydi = false;
+        Resize += (_, _) =>
+        {
+            bool simgeDurumunda = WindowState == FormWindowState.Minimized;
+            if (simgeDurumundaydi && !simgeDurumunda)
+                UstBariYenile();
+            simgeDurumundaydi = simgeDurumunda;
+        };
     }
 
     protected override void Dispose(bool disposing)
@@ -280,6 +293,9 @@ public sealed class AnaForm : XtraForm
 
         void YuksekligiGuncelle()
         {
+            if (WindowState == FormWindowState.Minimized)
+                return;
+
             int yanYukseklik = Math.Max(solPanel.PreferredSize.Height, sagPanel.PreferredSize.Height);
             int sekmeYuksekligi = sekmeAkis.GetPreferredSize(new Size(Math.Max(1, sekmeAkis.Width), 0)).Height;
             _ustBar.Height = Math.Max(yanYukseklik, sekmeYuksekligi)
@@ -542,17 +558,20 @@ public sealed class AnaForm : XtraForm
 
     private void UstBariYenile()
     {
-        if (IsDisposed || Disposing || !IsHandleCreated)
+        if (IsDisposed || Disposing || !IsHandleCreated || _ustBarYenilemeBekliyor)
             return;
 
-        // Veri bağlama ve yerleşim bittikten sonra çubuğu çocuklarıyla birlikte yeniden çiz.
-        // BringToFront, DockStyle.Fill ile üst çubuğun yerleşim sırasını değiştirir.
+        // Etkinleşme ve geri yükleme isteklerini yerleşim sonrasında tek çizimde birleştir.
+        _ustBarYenilemeBekliyor = true;
         BeginInvoke(() =>
         {
-            if (IsDisposed || Disposing || _ustBar.IsDisposed || !_ustBar.IsHandleCreated)
+            _ustBarYenilemeBekliyor = false;
+            if (IsDisposed || Disposing || WindowState == FormWindowState.Minimized ||
+                _ustBar.IsDisposed || !_ustBar.IsHandleCreated)
                 return;
 
             _ustBar.Visible = true;
+            _ustBar.PerformLayout();
             _ustBar.Refresh();
         });
     }
