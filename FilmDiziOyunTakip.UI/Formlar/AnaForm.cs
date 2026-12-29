@@ -1,4 +1,7 @@
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using DevExpress.Utils;
+using DevExpress.Utils.Svg;
 using DevExpress.XtraBars;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
@@ -31,8 +34,7 @@ public sealed class AnaForm : XtraForm
     private PanelControl _ustBar = null!;
     private Panel _ustBarAltCizgi = null!;
     private LabelControl _lblMarka = null!;
-    private readonly Dictionary<Sekme, SimpleButton> _sekmeButonlari = [];
-    private readonly Dictionary<Sekme, Panel> _sekmeCizgileri = [];
+    private readonly Dictionary<Sekme, SekmeButonu> _sekmeButonlari = [];
     private DropDownButton _btnTema = null!;
     private SimpleButton _btnHakkinda = null!;
     private readonly Dictionary<TemaSecimi, BarCheckItem> _temaMenuOgeleri = [];
@@ -153,7 +155,6 @@ public sealed class AnaForm : XtraForm
         _ustBar = new PanelControl
         {
             Dock = DockStyle.Top,
-            Height = 58,
             BorderStyle = BorderStyles.NoBorder
         };
 
@@ -172,18 +173,18 @@ public sealed class AnaForm : XtraForm
             Padding = new Padding(14, 0, 14, 0)
         };
         tablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 235)); // Logo + marka
+        tablo.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); // Logo + marka
         tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));  // Sekmeler
-        tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 165)); // Tema + hakkında
+        tablo.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); // Tema + hakkında
 
         // Sol: Logo (varsa) + "CinePlay Track"
         var solPanel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Anchor = AnchorStyles.Left,
+            AutoSize = true,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
-            Margin = new Padding(0),
-            Padding = new Padding(0, 11, 0, 0)
+            Margin = new Padding(0, 0, 16, 0)
         };
 
         var logoResim = GorunumYardimcisi.LogoResmiGetir(34);
@@ -208,28 +209,29 @@ public sealed class AnaForm : XtraForm
         _lblMarka.Appearance.Font = new Font(_lblMarka.Appearance.Font.FontFamily, 13.5f, FontStyle.Bold);
         solPanel.Controls.Add(_lblMarka);
 
-        // Orta: 4 sekme butonu + aktif sekme alt vurgu çizgisi
+        // Dar pencerede sığmayan sekme, metni kesilmeden alt satıra iner.
         var sekmeAkis = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Margin = new Padding(0),
-            Padding = new Padding(8, 8, 0, 0)
+            WrapContents = true,
+            Margin = Padding.Empty
         };
-        sekmeAkis.Controls.Add(SekmeButonuOlustur(Sekme.Kutuphane, "Kütüphane", GorunumYardimcisi.IkonKutuphane, 134));
-        sekmeAkis.Controls.Add(SekmeButonuOlustur(Sekme.Kesfet, "Keşfet", GorunumYardimcisi.IkonKesfet, 108));
-        sekmeAkis.Controls.Add(SekmeButonuOlustur(Sekme.Istatistik, "İstatistik", GorunumYardimcisi.IkonIstatistik, 118));
-        sekmeAkis.Controls.Add(SekmeButonuOlustur(Sekme.YapayZeka, "Yapay Zeka", GorunumYardimcisi.IkonYapayZeka, 136));
+        sekmeAkis.Controls.Add(SekmeButonuOlustur(Sekme.Kutuphane, "Kütüphane", GorunumYardimcisi.IkonKutuphane));
+        sekmeAkis.Controls.Add(SekmeButonuOlustur(Sekme.Kesfet, "Keşfet", GorunumYardimcisi.IkonKesfet));
+        sekmeAkis.Controls.Add(SekmeButonuOlustur(Sekme.Istatistik, "İstatistik", GorunumYardimcisi.IkonIstatistik));
+        sekmeAkis.Controls.Add(SekmeButonuOlustur(Sekme.YapayZeka, "Yapay Zeka", GorunumYardimcisi.IkonYapayZeka));
 
         // Sağ: Tema seçici + Ayarlar / Hakkında butonu
         var sagPanel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Anchor = AnchorStyles.Right,
+            AutoSize = true,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
-            Margin = new Padding(0),
-            Padding = new Padding(0, 12, 0, 0)
+            Margin = new Padding(10, 0, 0, 0)
         };
 
         _btnHakkinda = new SimpleButton
@@ -273,44 +275,164 @@ public sealed class AnaForm : XtraForm
 
         _ustBar.Controls.Add(tablo);
         _ustBar.Controls.Add(_ustBarAltCizgi);
+
+        void YuksekligiGuncelle()
+        {
+            int yanYukseklik = Math.Max(solPanel.PreferredSize.Height, sagPanel.PreferredSize.Height);
+            int sekmeYuksekligi = sekmeAkis.GetPreferredSize(new Size(Math.Max(1, sekmeAkis.Width), 0)).Height;
+            _ustBar.Height = Math.Max(yanYukseklik, sekmeYuksekligi)
+                + _ustBar.LogicalToDeviceUnits(12) + _ustBarAltCizgi.Height;
+        }
+
+        sekmeAkis.SizeChanged += (_, _) => YuksekligiGuncelle();
+        _ustBar.DpiChangedAfterParent += (_, _) => YuksekligiGuncelle();
+        YuksekligiGuncelle();
     }
 
-    private Panel SekmeButonuOlustur(Sekme sekme, string metin, string ikonAnahtari, int genislik)
+    private SekmeButonu SekmeButonuOlustur(Sekme sekme, string metin, string ikonAnahtari)
     {
-        var kapsayici = new Panel
-        {
-            Size = new Size(genislik, 46),
-            Margin = new Padding(0, 0, 6, 0),
-            BackColor = Color.Transparent
-        };
-
-        var buton = new SimpleButton
-        {
-            Text = metin,
-            Dock = DockStyle.Fill,
-            ButtonStyle = BorderStyles.NoBorder,
-            AllowFocus = false
-        };
-        buton.ImageOptions.SvgImage = GorunumYardimcisi.IkonGetir(ikonAnahtari);
-        buton.ImageOptions.SvgImageSize = new Size(16, 16);
-        buton.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
-        buton.ImageOptions.ImageToTextIndent = 7;
-        buton.Appearance.Font = new Font(buton.Appearance.Font.FontFamily, 9.5f, FontStyle.Regular);
+        var buton = new SekmeButonu(metin, ikonAnahtari);
         buton.Click += async (_, _) => await SekmeSecAsync(sekme);
-
-        var altCizgi = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 3,
-            Visible = false
-        };
-
-        kapsayici.Controls.Add(buton);
-        kapsayici.Controls.Add(altCizgi);
-
         _sekmeButonlari[sekme] = buton;
-        _sekmeCizgileri[sekme] = altCizgi;
-        return kapsayici;
+        return buton;
+    }
+
+    private sealed class SekmeButonu : SimpleButton
+    {
+        private const TextFormatFlags MetinBicimi = TextFormatFlags.SingleLine
+            | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter;
+        private readonly Font _normal;
+        private readonly Font _kalin;
+        private Image? _ikon;
+        private TemaRenkleri _palet = TemaYoneticisi.AktifPalet;
+        private bool _aktif;
+        private bool _uzerinde;
+        private bool _duzGorunum;
+
+        public SekmeButonu(string metin, string ikonAnahtari)
+        {
+            Text = metin;
+            ButtonStyle = BorderStyles.NoBorder;
+            AllowFocus = false;
+            ImageOptions.SvgImage = GorunumYardimcisi.IkonGetir(ikonAnahtari);
+            ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+            _normal = new Font(Appearance.Font.FontFamily, 9.5f);
+            _kalin = new Font(_normal, FontStyle.Bold);
+            MouseEnter += (_, _) => { _uzerinde = true; Invalidate(); };
+            MouseLeave += (_, _) => { _uzerinde = false; Invalidate(); };
+            HandleCreated += (_, _) => Boyutlandir();
+            DpiChangedAfterParent += (_, _) => Boyutlandir();
+            Boyutlandir();
+        }
+
+        private void Boyutlandir()
+        {
+            // En geniş yazıyı baştan ayır. Seçim değişince komşu sekmeler kaymasın.
+            using var grafik = IsHandleCreated ? CreateGraphics() : null;
+            Size metin = grafik is null
+                ? TextRenderer.MeasureText(Text, _kalin, Size.Empty, MetinBicimi)
+                : TextRenderer.MeasureText(grafik, Text, _kalin, Size.Empty, MetinBicimi);
+            int ikon = LogicalToDeviceUnits(16);
+            ImageOptions.SvgImageSize = new Size(ikon, ikon);
+            ImageOptions.ImageToTextIndent = LogicalToDeviceUnits(7);
+            int ek = ImageOptions.SvgImage is null ? 0 : ikon + ImageOptions.ImageToTextIndent;
+            Size = new Size(metin.Width + ek + LogicalToDeviceUnits(28),
+                Math.Max(metin.Height, ikon) + LogicalToDeviceUnits(16));
+            Margin = new Padding(0, LogicalToDeviceUnits(2), LogicalToDeviceUnits(6), LogicalToDeviceUnits(2));
+        }
+
+        public void StilUygula(TemaRenkleri palet, bool aktif)
+        {
+            _palet = palet;
+            _aktif = aktif;
+            // Standart DevExpress çizimi için önceki düz stil hazır tutulur.
+            Appearance.BackColor = aktif ? palet.SeciliSatirArkaPlan : Color.Transparent;
+            Appearance.ForeColor = aktif ? palet.AnaYazi : palet.IkincilYazi;
+            Appearance.Font = aktif ? _kalin : _normal;
+            Appearance.Options.UseBackColor = true;
+            Appearance.Options.UseForeColor = true;
+            Appearance.Options.UseFont = true;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (!_duzGorunum && Width > Height && Height > 1)
+            {
+                try
+                {
+                    SekmeyiCiz(e.Graphics);
+                    return;
+                }
+                catch (Exception)
+                {
+                    _duzGorunum = true;
+                }
+            }
+
+            base.OnPaint(e);
+            if (_aktif)
+            {
+                int kalinlik = LogicalToDeviceUnits(3);
+                using var firca = new SolidBrush(_palet.Vurgu);
+                e.Graphics.FillRectangle(firca, 0, Height - kalinlik, Width, kalinlik);
+            }
+        }
+
+        private void SekmeyiCiz(Graphics grafik)
+        {
+            grafik.Clear(_palet.UstBarArkaPlan);
+            if (_aktif || _uzerinde)
+            {
+                using var yol = new GraphicsPath();
+                float cap = Height - 1;
+                yol.AddArc(0, 0, cap, cap, 90, 180);
+                yol.AddArc(Width - 1 - cap, 0, cap, cap, -90, 180);
+                yol.CloseFigure();
+                using var dolgu = new SolidBrush(_aktif ? _palet.Vurgu : Color.FromArgb(13, _palet.Vurgu));
+                var onceki = grafik.SmoothingMode;
+                grafik.SmoothingMode = SmoothingMode.AntiAlias;
+                grafik.FillPath(dolgu, yol);
+                grafik.SmoothingMode = onceki;
+            }
+
+            Color renk = _aktif ? _palet.VurguUzeriYazi : _palet.IkincilYazi;
+            Font yazi = _aktif ? _kalin : _normal;
+            int metin = TextRenderer.MeasureText(grafik, Text, yazi, Size.Empty, MetinBicimi).Width;
+            int ikon = ImageOptions.SvgImageSize.Width;
+            int ek = ImageOptions.SvgImage is null ? 0 : ikon + ImageOptions.ImageToTextIndent;
+            int x = (Width - metin - ek) / 2;
+            if (ImageOptions.SvgImage is { } svg)
+            {
+                // Mevcut SVG'nin alfa kanalını koru ve simgeye yazıyla aynı kontrastı ver.
+                if (_ikon?.Size != ImageOptions.SvgImageSize)
+                {
+                    _ikon?.Dispose();
+                    _ikon = new SvgBitmap(svg).Render(ImageOptions.SvgImageSize, null,
+                        DefaultBoolean.False, DefaultBoolean.False);
+                }
+                using var ayar = new ImageAttributes();
+                ayar.SetColorMatrix(new ColorMatrix
+                {
+                    Matrix00 = 0, Matrix11 = 0, Matrix22 = 0,
+                    Matrix40 = renk.R / 255f, Matrix41 = renk.G / 255f, Matrix42 = renk.B / 255f
+                });
+                grafik.DrawImage(_ikon, new Rectangle(x, (Height - ikon) / 2, ikon, ikon),
+                    0, 0, _ikon.Width, _ikon.Height, GraphicsUnit.Pixel, ayar);
+            }
+            TextRenderer.DrawText(grafik, Text, yazi, new Rectangle(x + ek, 0, metin, Height), renk, MetinBicimi);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _ikon?.Dispose();
+                _normal.Dispose();
+                _kalin.Dispose();
+            }
+            base.Dispose(disposing);
+        }
     }
 
     private void DurumCubuguOlustur()
@@ -449,22 +571,7 @@ public sealed class AnaForm : XtraForm
     private void SekmeStilleriniGuncelle(TemaRenkleri palet)
     {
         foreach (var (sekme, buton) in _sekmeButonlari)
-        {
-            bool aktif = sekme == _aktifSekme;
-            buton.Appearance.BackColor = aktif ? palet.SeciliSatirArkaPlan : Color.Transparent;
-            buton.Appearance.ForeColor = aktif ? palet.AnaYazi : palet.IkincilYazi;
-            buton.Appearance.Font = new Font(
-                buton.Appearance.Font.FontFamily,
-                9.5f,
-                aktif ? FontStyle.Bold : FontStyle.Regular);
-            buton.Appearance.Options.UseBackColor = true;
-            buton.Appearance.Options.UseForeColor = true;
-            buton.Appearance.Options.UseFont = true;
-
-            var cizgi = _sekmeCizgileri[sekme];
-            cizgi.BackColor = palet.Vurgu;
-            cizgi.Visible = aktif;
-        }
+            buton.StilUygula(palet, sekme == _aktifSekme);
     }
 
     private async void AnaForm_Shown(object? sender, EventArgs e)
