@@ -116,6 +116,7 @@ public sealed class AnaForm : XtraForm
             Dock = DockStyle.Fill,
             Visible = false
         };
+        _kesfetGorunumu.IslemTamamlandi += UstBariYenile;
         // Observer: Keşfet ekranı Kütüphane ekranını tanımaz; olay üzerinden yenileme tetiklenir.
         _kesfetGorunumu.IcerikKutuphaneyeEklendi += async id => await _kutuphaneGorunumu.ListeyiYenileAsync(id);
 
@@ -130,6 +131,7 @@ public sealed class AnaForm : XtraForm
             Dock = DockStyle.Fill,
             Visible = false
         };
+        _yapayZekaGorunumu.IslemTamamlandi += UstBariYenile;
         // Observer: Yapay Zeka ekranı Keşfet ekranını tanımaz; olay üzerinden arama aktarılır.
         _yapayZekaGorunumu.KesfetteAraIstendi += async (baslik, tip) =>
         {
@@ -361,12 +363,22 @@ public sealed class AnaForm : XtraForm
             {
                 try
                 {
-                    SekmeyiCiz(e.Graphics);
+                    var durum = e.Graphics.Save();
+                    try
+                    {
+                        e.Graphics.SetClip(ClientRectangle, CombineMode.Intersect);
+                        SekmeyiCiz(e.Graphics);
+                    }
+                    finally
+                    {
+                        e.Graphics.Restore(durum);
+                    }
                     return;
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
                     _duzGorunum = true;
+                    System.Diagnostics.Debug.WriteLine($"Sekme düz çizime geçti: {ex.GetType().Name}");
                 }
             }
 
@@ -381,7 +393,8 @@ public sealed class AnaForm : XtraForm
 
         private void SekmeyiCiz(Graphics grafik)
         {
-            grafik.Clear(_palet.UstBarArkaPlan);
+            using var arkaPlan = new SolidBrush(_palet.UstBarArkaPlan);
+            grafik.FillRectangle(arkaPlan, ClientRectangle);
             if (_aktif || _uzerinde)
             {
                 using var yol = new GraphicsPath();
@@ -390,10 +403,8 @@ public sealed class AnaForm : XtraForm
                 yol.AddArc(Width - 1 - cap, 0, cap, cap, -90, 180);
                 yol.CloseFigure();
                 using var dolgu = new SolidBrush(_aktif ? _palet.Vurgu : Color.FromArgb(13, _palet.Vurgu));
-                var onceki = grafik.SmoothingMode;
                 grafik.SmoothingMode = SmoothingMode.AntiAlias;
                 grafik.FillPath(dolgu, yol);
-                grafik.SmoothingMode = onceki;
             }
 
             Color renk = _aktif ? _palet.VurguUzeriYazi : _palet.IkincilYazi;
@@ -526,6 +537,24 @@ public sealed class AnaForm : XtraForm
         _yapayZekaGorunumu.Visible = _aktifSekme == Sekme.YapayZeka;
 
         SekmeStilleriniGuncelle(TemaYoneticisi.AktifPalet);
+        UstBariYenile();
+    }
+
+    private void UstBariYenile()
+    {
+        if (IsDisposed || Disposing || !IsHandleCreated)
+            return;
+
+        // Veri bağlama ve yerleşim bittikten sonra çubuğu çocuklarıyla birlikte yeniden çiz.
+        // BringToFront, DockStyle.Fill ile üst çubuğun yerleşim sırasını değiştirir.
+        BeginInvoke(() =>
+        {
+            if (IsDisposed || Disposing || _ustBar.IsDisposed || !_ustBar.IsHandleCreated)
+                return;
+
+            _ustBar.Visible = true;
+            _ustBar.Refresh();
+        });
     }
 
     private void TemaUygula(TemaRenkleri palet)
@@ -584,6 +613,7 @@ public sealed class AnaForm : XtraForm
         _lblToplam.Text = gosterilen == toplam
             ? $"Toplam içerik: {toplam}"
             : $"Gösterilen: {gosterilen} / Toplam: {toplam}";
+        UstBariYenile();
     }
 
     protected override async void OnKeyDown(KeyEventArgs e)

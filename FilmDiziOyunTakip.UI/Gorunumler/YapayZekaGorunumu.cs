@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
@@ -27,9 +28,14 @@ public sealed class YapayZekaGorunumu : XtraUserControl
     public const string AramaNotuMetni =
         "Bu arama yalnızca kütüphanenizde arar.";
     public const string FiltreAnlasilamadiMetni = "Filtre anlaşılamadı";
+    private const string AramaBaslangicMesaji = "Aramak için yukarıya bir cümle yazın";
 
+    private enum Islem { Yok, Oneri, Arama }
     private readonly IYapayZekaServisi _yapayZekaServisi;
-    private bool _islemSuruyor;
+    private readonly System.Windows.Forms.Timer _oneriSayaci = new() { Interval = 1000 };
+    private readonly Stopwatch _oneriSuresi = new();
+    private Islem _islem;
+    private bool _aramaTamamlandi;
 
     // Kişisel Öneri kontrolleri
     private SimpleButton _btnOneriAl = null!;
@@ -55,6 +61,11 @@ public sealed class YapayZekaGorunumu : XtraUserControl
     {
         _yapayZekaServisi = yapayZekaServisi ?? throw new ArgumentNullException(nameof(yapayZekaServisi));
         ArayuzuOlustur();
+        _oneriSayaci.Tick += (_, _) =>
+        {
+            if (_islem == Islem.Oneri && !IsDisposed && !Disposing)
+                _lblOneriDurum.Text = $"Düşünüyor... {(int)_oneriSuresi.Elapsed.TotalSeconds} sn";
+        };
         TemaUygula(TemaYoneticisi.AktifPalet);
         TemaYoneticisi.TemaDegisti += TemaUygula;
     }
@@ -62,7 +73,11 @@ public sealed class YapayZekaGorunumu : XtraUserControl
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
             TemaYoneticisi.TemaDegisti -= TemaUygula;
+            _oneriSayaci.Dispose();
+            _oneriSuresi.Stop();
+        }
 
         base.Dispose(disposing);
     }
@@ -111,6 +126,7 @@ public sealed class YapayZekaGorunumu : XtraUserControl
     /// AnaForm bu olayı dinleyerek Keşfet sekmesine geçip arama kutusunu doldurur.
     /// </summary>
     public event Action<string, IcerikTipi>? KesfetteAraIstendi;
+    internal event Action? IslemTamamlandi;
 
     public OneriSatiri? SeciliOneri =>
         _viewOneri.GetFocusedRow() is OneriSatiri satir ? satir : null;
@@ -275,9 +291,9 @@ public sealed class YapayZekaGorunumu : XtraUserControl
         SutunEkle(_viewOneri, nameof(OneriSatiri.Gerekce), "Gerekçe", 260, HorzAlignment.Near);
 
         _viewOneri.FocusedRowChanged += (_, _) =>
-            _btnKesfetteAra.Enabled = !_islemSuruyor && SeciliOneri is not null;
+            _btnKesfetteAra.Enabled = _islem == Islem.Yok && SeciliOneri is not null;
         _viewOneri.CustomDrawEmptyForeground += (_, e) =>
-            BosListeCiz(_viewOneri, e, "Henüz öneri yok");
+            BosListeCiz(_viewOneri, e, _islem == Islem.Oneri ? string.Empty : "Henüz öneri yok");
 
         // Dock sırası: Fill, Bottom, Top.
         grup.Controls.Add(_gridOneri);
@@ -377,98 +393,83 @@ public sealed class YapayZekaGorunumu : XtraUserControl
         SutunEkle(_viewArama, nameof(IcerikListeSatiri.OrtalamaPuanMetni), "Ortalama Puan", 90, HorzAlignment.Center);
 
         _viewArama.CustomDrawEmptyForeground += (_, e) =>
-            BosListeCiz(_viewArama, e, DogalAramaSonucsuzMesaji);
+            BosListeCiz(_viewArama, e, _islem == Islem.Arama ? string.Empty
+                : _aramaTamamlandi ? DogalAramaSonucsuzMesaji : AramaBaslangicMesaji);
 
         grup.Controls.Add(_gridArama);
         grup.Controls.Add(ustPanel);
         return grup;
     }
 
-    public async Task OneriAlAsync()
+    public Task OneriAlAsync() => IslemiYurutAsync(Islem.Oneri);
+
+    public Task DogalDilAraAsync() => IslemiYurutAsync(Islem.Arama);
+
+    private async Task IslemiYurutAsync(Islem islem)
     {
-        if (_islemSuruyor)
+        if (_islem != Islem.Yok || IsDisposed || Disposing)
             return;
 
-        IslemDurumuAyarla(true, oneriMesaji: "Düşünüyor...", aramaMesaji: null);
-        string sonucMesaji = string.Empty;
-        try
-        {
-            var oneriler = await _yapayZekaServisi.OneriAlAsync(5);
-            var satirlar = oneriler.Select(OneriSatiri.Olustur).ToList();
-            _gridOneri.DataSource = satirlar;
-
-            if (satirlar.Count > 0)
-            {
-                _viewOneri.FocusedRowHandle = 0;
-                sonucMesaji = $"{satirlar.Count} öneri geldi.";
-            }
-            else
-            {
-                sonucMesaji = "Öneri bulunamadı.";
-            }
-        }
-        catch (ServisHatasi ex)
-        {
-            _gridOneri.DataSource = null;
-            sonucMesaji = string.Empty;
-            GorunumYardimcisi.HataGoster(this, ex.Message);
-        }
-        catch (Exception)
-        {
-            _gridOneri.DataSource = null;
-            sonucMesaji = string.Empty;
-            GorunumYardimcisi.HataGoster(this, "Öneri alınırken beklenmeyen bir hata oluştu.");
-        }
-        finally
-        {
-            IslemDurumuAyarla(false, oneriMesaji: sonucMesaji, aramaMesaji: null);
-        }
-    }
-
-    public async Task DogalDilAraAsync()
-    {
-        if (_islemSuruyor)
-            return;
-
+        bool oneri = islem == Islem.Oneri;
         string sorgu = _txtDogalArama.Text.Trim();
-        if (string.IsNullOrEmpty(sorgu))
+        if (!oneri && sorgu.Length == 0)
         {
             GorunumYardimcisi.HataGoster(this, "Lütfen arama cümlesi yazın.");
             return;
         }
 
-        IslemDurumuAyarla(true, oneriMesaji: null, aramaMesaji: "Düşünüyor...");
         string sonucMesaji = string.Empty;
+        string? hata = null;
         try
         {
-            var sonuc = await _yapayZekaServisi.DogalDilIleDetayliAraAsync(sorgu);
-            string filtreOzeti = FiltreOzetiMetniOlustur(sonuc.Filtre);
-            _lblAnlasilanFiltre.Text = string.IsNullOrWhiteSpace(filtreOzeti) ? FiltreAnlasilamadiMetni : filtreOzeti;
+            IslemDurumuAyarla(islem, calisiyor: true, "Düşünüyor...");
+            if (oneri)
+            {
+                var oneriler = await _yapayZekaServisi.OneriAlAsync(5);
+                if (IsDisposed || Disposing)
+                    return;
 
-            var satirlar = sonuc.Sonuclar.Select(IcerikListeSatiri.Olustur).ToList();
-            _gridArama.DataSource = satirlar;
+                var satirlar = oneriler.Select(OneriSatiri.Olustur).ToList();
+                _gridOneri.DataSource = satirlar;
+                if (satirlar.Count > 0)
+                    _viewOneri.FocusedRowHandle = 0;
+                sonucMesaji = satirlar.Count == 0 ? "Öneri bulunamadı." : $"{satirlar.Count} öneri geldi.";
+            }
+            else
+            {
+                var sonuc = await _yapayZekaServisi.DogalDilIleDetayliAraAsync(sorgu);
+                if (IsDisposed || Disposing)
+                    return;
 
-            sonucMesaji = satirlar.Count == 0
-                ? "Eşleşme yok."
-                : $"{satirlar.Count} içerik.";
+                var satirlar = sonuc.Sonuclar.Select(IcerikListeSatiri.Olustur).ToList();
+                _lblAnlasilanFiltre.Text = FiltreOzetiMetniOlustur(sonuc.Filtre);
+                _gridArama.DataSource = satirlar;
+                _aramaTamamlandi = true;
+                sonucMesaji = satirlar.Count == 0 ? "Eşleşme yok." : $"{satirlar.Count} içerik.";
+            }
         }
         catch (ServisHatasi ex)
         {
-            _gridArama.DataSource = null;
-            _lblAnlasilanFiltre.Text = FiltreAnlasilamadiMetni;
-            sonucMesaji = string.Empty;
-            GorunumYardimcisi.HataGoster(this, ex.Message);
+            hata = ex.Message;
         }
         catch (Exception)
         {
-            _gridArama.DataSource = null;
-            _lblAnlasilanFiltre.Text = FiltreAnlasilamadiMetni;
-            sonucMesaji = string.Empty;
-            GorunumYardimcisi.HataGoster(this, "Doğal dil araması sırasında beklenmeyen bir hata oluştu.");
+            hata = oneri
+                ? "Öneri alınırken beklenmeyen bir hata oluştu."
+                : "Doğal dil araması sırasında beklenmeyen bir hata oluştu.";
         }
         finally
         {
-            IslemDurumuAyarla(false, oneriMesaji: null, aramaMesaji: sonucMesaji);
+            if (!IsDisposed && !Disposing)
+                IslemDurumuAyarla(islem, calisiyor: false, sonucMesaji);
+        }
+
+        // Modal uyarı açılmadan önce sayaç durmalı ve bekleme metni silinmeli.
+        if (hata is not null && !IsDisposed && !Disposing)
+        {
+            if (!oneri)
+                _lblAnlasilanFiltre.Text = FiltreAnlasilamadiMetni;
+            GorunumYardimcisi.HataGoster(this, hata);
         }
     }
 
@@ -483,17 +484,43 @@ public sealed class YapayZekaGorunumu : XtraUserControl
         KesfetteAraIstendi?.Invoke(secili.Baslik, secili.TipDegeri);
     }
 
-    private void IslemDurumuAyarla(bool calisiyor, string? oneriMesaji, string? aramaMesaji)
+    private void IslemDurumuAyarla(Islem islem, bool calisiyor, string mesaj)
     {
-        _islemSuruyor = calisiyor;
+        _islem = calisiyor ? islem : Islem.Yok;
+
+        if (islem == Islem.Oneri)
+        {
+            if (calisiyor)
+            {
+                _oneriSuresi.Restart();
+                _oneriSayaci.Start();
+                _gridOneri.DataSource = null;
+            }
+            else
+            {
+                _oneriSayaci.Stop();
+                _oneriSuresi.Stop();
+            }
+            _lblOneriDurum.Text = mesaj;
+            _viewOneri.Invalidate();
+        }
+        else
+        {
+            if (calisiyor)
+            {
+                _aramaTamamlandi = false;
+                _lblAnlasilanFiltre.Text = string.Empty;
+                _gridArama.DataSource = null;
+            }
+            _lblAramaDurum.Text = mesaj;
+            _viewArama.Invalidate();
+        }
+
         _btnOneriAl.Enabled = !calisiyor;
         _btnDogalAra.Enabled = !calisiyor;
         _btnKesfetteAra.Enabled = !calisiyor && SeciliOneri is not null;
-
-        if (oneriMesaji is not null)
-            _lblOneriDurum.Text = oneriMesaji;
-        if (aramaMesaji is not null)
-            _lblAramaDurum.Text = aramaMesaji;
+        if (!calisiyor)
+            IslemTamamlandi?.Invoke();
     }
 
     private async void TxtDogalArama_KeyDown(object? sender, KeyEventArgs e)
@@ -536,16 +563,12 @@ public sealed class YapayZekaGorunumu : XtraUserControl
 
     private static void BosListeCiz(GridView view, CustomDrawEventArgs e, string mesaj)
     {
-        if (view.RowCount > 0)
+        if (view.RowCount > 0 || mesaj.Length == 0)
             return;
 
         using var font = new Font(view.Appearance.Row.Font.FontFamily, 11f, FontStyle.Regular);
-        var boyut = e.Cache.CalcTextSize(mesaj, font);
-        var konum = new PointF(
-            e.Bounds.X + (e.Bounds.Width - boyut.Width) / 2f,
-            e.Bounds.Y + (e.Bounds.Height - boyut.Height) / 2f);
-
+        using var bicim = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         using var firca = new SolidBrush(TemaYoneticisi.AktifPalet.IkincilYazi);
-        e.Cache.DrawString(mesaj, font, firca, konum);
+        e.Cache.DrawString(mesaj, font, firca, e.Bounds, bicim);
     }
 }

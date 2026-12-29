@@ -28,8 +28,11 @@ public sealed class KesfetGorunumu : XtraUserControl
     private readonly IDisKaynakServisi _disKaynakServisi;
     private readonly IIcerikServisi? _icerikServisi;
 
-    private bool _ilkYuklemeYapildi;
-    private bool _islemSuruyor;
+    private enum Durum { IlkAcilis, Yukleniyor, Sonuclar, Sonucsuz, Hata, Ekleniyor }
+    private const string Yukleniyor = "Yükleniyor...";
+    private const string SonucYok = "Sonuç bulunamadı";
+    private Durum _durum = Durum.IlkAcilis;
+    private bool IslemSuruyor => _durum is Durum.Yukleniyor or Durum.Ekleniyor;
     private bool _aramaModunda;
     private int _detayIstekNo;
     private KesfetKategorisi _aktifKategori = KesfetKategorisi.Populer;
@@ -93,6 +96,7 @@ public sealed class KesfetGorunumu : XtraUserControl
     /// AnaForm bu olayı dinleyerek Kütüphane ekranını yeniler; iki ekran birbirini tanımaz.
     /// </summary>
     public event Action<int>? IcerikKutuphaneyeEklendi;
+    internal event Action? IslemTamamlandi;
 
     public KesfetSonucSatiri? SeciliSatir =>
         _gridView.GetFocusedRow() is KesfetSonucSatiri satir ? satir : null;
@@ -214,6 +218,7 @@ public sealed class KesfetGorunumu : XtraUserControl
         _cmbKaynak.Properties.Items.Add(new ImageComboBoxItem("Oyun (RAWG)", "RAWG"));
         _cmbKaynak.EditValue = "TMDB";
         _cmbKaynak.SelectedIndex = 0;
+        _cmbKaynak.EditValueChanged += (_, _) => YenidenDenemeyiSifirla();
 
         _btnAra = new SimpleButton
         {
@@ -327,11 +332,7 @@ public sealed class KesfetGorunumu : XtraUserControl
             Margin = new Padding(0, 2, 6, 0),
             AllowFocus = false
         };
-        btn.Click += async (_, _) =>
-        {
-            _txtArama.Text = string.Empty;
-            await KategoriYukleAsync(kategori);
-        };
+        btn.Click += async (_, _) => await KategoriYukleAsync(kategori);
         _cipButonlari[kategori] = btn;
         akis.Controls.Add(btn);
     }
@@ -661,14 +662,12 @@ public sealed class KesfetGorunumu : XtraUserControl
     /// <summary>Sekmeye ilk geçişte Popüler listeyi otomatik yükler.</summary>
     public async Task IlkYuklemeyiYapAsync()
     {
-        if (_ilkYuklemeYapildi)
-        {
-            await KutuphaneIdleriniYenileAsync();
+        if (IslemSuruyor)
             return;
-        }
-
-        _ilkYuklemeYapildi = true;
-        await KategoriYukleAsync(KesfetKategorisi.Populer);
+        if (_durum == Durum.IlkAcilis)
+            await KategoriYukleAsync(KesfetKategorisi.Populer);
+        else
+            await KutuphaneIdleriniYenileAsync();
     }
 
     private async Task KutuphaneIdleriniYenileAsync()
@@ -679,6 +678,8 @@ public sealed class KesfetGorunumu : XtraUserControl
         try
         {
             var mevcutlar = await _icerikServisi.ListeleAsync();
+            if (IsDisposed || Disposing)
+                return;
             _kutuphaneDisIdleri = mevcutlar
                 .Select(i => i.DisKaynakId)
                 .Where(id => !string.IsNullOrWhiteSpace(id))
@@ -700,36 +701,8 @@ public sealed class KesfetGorunumu : XtraUserControl
         }
     }
 
-    public async Task KategoriYukleAsync(KesfetKategorisi kategori)
-    {
-        if (_islemSuruyor)
-            return;
-
-        _aktifKategori = kategori;
-        _aramaModunda = false;
-        CipStilleriniGuncelle(TemaYoneticisi.AktifPalet);
-        PuanBasliginiGuncelle(kategori, aramaModu: false);
-
-        IslemDurumuAyarla(true, "Yükleniyor...");
-        DetayTemizle("Yükleniyor...");
-        try
-        {
-            await KutuphaneIdleriniYenileAsync();
-            var sonuclar = await _disKaynakServisi.KesfetListesiGetirAsync(kategori);
-            SonuclariGoster(sonuclar, $"{sonuclar.Count} içerik.");
-        }
-        catch (ServisHatasi ex)
-        {
-            _grid.DataSource = null;
-            _lblDurum.Text = "Hata oluştu.";
-            DetayTemizle("Liste yüklenemedi.");
-            GorunumYardimcisi.HataGoster(this, ex.Message);
-        }
-        finally
-        {
-            IslemDurumuAyarla(false, _lblDurum.Text);
-        }
-    }
+    public Task KategoriYukleAsync(KesfetKategorisi kategori) =>
+        ListeYukleAsync(kategori, string.Empty);
 
     /// <summary>
     /// Başka bir ekrandan (örn. Yapay Zeka önerileri) gelen başlığı arama kutusuna
@@ -744,72 +717,86 @@ public sealed class KesfetGorunumu : XtraUserControl
         _cmbKaynak.EditValue = kaynak;
         _cmbKaynak.SelectedIndex = tip == IcerikTipi.Oyun ? 1 : 0;
         _txtArama.Text = sorgu.Trim();
-        _ilkYuklemeYapildi = true;
         await AraAsync();
     }
 
-    public async Task AraAsync()
+    public Task AraAsync() => ListeYukleAsync(_aktifKategori, _txtArama.Text.Trim());
+
+    private async Task ListeYukleAsync(KesfetKategorisi kategori, string sorgu)
     {
-        if (_islemSuruyor)
+        if (IslemSuruyor || IsDisposed || Disposing)
             return;
 
-        string sorgu = _txtArama.Text.Trim();
-        if (string.IsNullOrEmpty(sorgu))
-        {
-            await KategoriYukleAsync(_aktifKategori);
-            return;
-        }
-
-        _aramaModunda = true;
-        CipStilleriniGuncelle(TemaYoneticisi.AktifPalet);
-        PuanBasliginiGuncelle(_aktifKategori, aramaModu: true);
-
-        IslemDurumuAyarla(true, "Aranıyor...");
-        DetayTemizle("Yükleniyor...");
+        _aktifKategori = kategori;
+        _aramaModunda = sorgu.Length > 0;
+        bool rawg = string.Equals(_cmbKaynak.EditValue?.ToString(), "RAWG", StringComparison.OrdinalIgnoreCase);
+        IslemDurumuAyarla(Durum.Yukleniyor, Yukleniyor);
+        string? hata = null;
+        Durum bitis = Durum.Hata;
+        string mesaj = _aramaModunda ? "Arama tamamlanamadı." : "Liste yüklenemedi.";
         try
         {
-            await KutuphaneIdleriniYenileAsync();
-            bool rawgSecili = string.Equals(_cmbKaynak.EditValue?.ToString(), "RAWG", StringComparison.OrdinalIgnoreCase);
-            var sonuclar = rawgSecili
-                ? await _disKaynakServisi.OyunAraAsync(sorgu)
-                : await _disKaynakServisi.FilmDiziAraAsync(sorgu);
+            // Çip tıklanınca kutuyu ancak arama modundan çıktıktan sonra temizle.
+            if (!_aramaModunda)
+                _txtArama.Text = string.Empty;
 
-            SonuclariGoster(sonuclar, $"{sonuclar.Count} sonuç bulundu.");
+            CipStilleriniGuncelle(TemaYoneticisi.AktifPalet);
+            PuanBasliginiGuncelle(kategori, _aramaModunda);
+            _posterCts?.Cancel();
+            _grid.DataSource = null;
+            DetayTemizle(Yukleniyor);
+            await KutuphaneIdleriniYenileAsync();
+            if (IsDisposed || Disposing)
+                return;
+
+            var sonuclar = !_aramaModunda
+                ? await _disKaynakServisi.KesfetListesiGetirAsync(kategori)
+                : rawg
+                    ? await _disKaynakServisi.OyunAraAsync(sorgu)
+                    : await _disKaynakServisi.FilmDiziAraAsync(sorgu);
+            if (IsDisposed || Disposing)
+                return;
+
+            if (sonuclar.Count == 0)
+            {
+                bitis = Durum.Sonucsuz;
+                mesaj = SonucYok;
+                return;
+            }
+
+            var satirlar = sonuclar
+                .Select(s => KesfetSonucSatiri.Olustur(s, KutuphanedeMi(s, _kutuphaneDisIdleri)))
+                .ToList();
+            _grid.DataSource = satirlar;
+            _gridView.FocusedRowHandle = 0;
+            _ = SeciliDetayiYukleAsync(satirlar[0]);
+            _ = PosterleriYukleAsync(satirlar);
+            bitis = Durum.Sonuclar;
+            mesaj = _aramaModunda ? $"{satirlar.Count} sonuç bulundu." : $"{satirlar.Count} içerik.";
         }
         catch (ServisHatasi ex)
         {
-            _grid.DataSource = null;
-            _lblDurum.Text = "Hata oluştu.";
-            DetayTemizle("Arama tamamlanamadı.");
-            GorunumYardimcisi.HataGoster(this, ex.Message);
+            hata = ex.Message;
+        }
+        catch (Exception)
+        {
+            hata = mesaj;
         }
         finally
         {
-            IslemDurumuAyarla(false, _lblDurum.Text);
-        }
-    }
-
-    private void SonuclariGoster(List<AramaSonucu> sonuclar, string mesaj)
-    {
-        var satirlar = sonuclar
-            .Select(s => KesfetSonucSatiri.Olustur(s, KutuphanedeMi(s, _kutuphaneDisIdleri)))
-            .ToList();
-
-        _grid.DataSource = satirlar;
-
-        if (satirlar.Count > 0)
-        {
-            _lblDurum.Text = mesaj;
-            _gridView.FocusedRowHandle = 0;
-            _ = SeciliDetayiYukleAsync(satirlar[0]);
-        }
-        else
-        {
-            _lblDurum.Text = "Sonuç bulunamadı.";
-            DetayTemizle("Sonuç bulunamadı.");
+            if (!IsDisposed && !Disposing)
+            {
+                if (bitis != Durum.Sonuclar)
+                {
+                    _grid.DataSource = null;
+                    DetayTemizle(mesaj);
+                }
+                IslemDurumuAyarla(bitis, mesaj);
+            }
         }
 
-        _ = PosterleriYukleAsync(satirlar);
+        if (hata is not null && !IsDisposed && !Disposing)
+            GorunumYardimcisi.HataGoster(this, hata);
     }
 
     private void PuanBasliginiGuncelle(KesfetKategorisi kategori, bool aramaModu)
@@ -981,12 +968,12 @@ public sealed class KesfetGorunumu : XtraUserControl
         bool kutuphanede = satir?.Kutuphanede == true;
         _lblKutuphanedeRozet.Visible = kutuphanede;
         _btnEkle.Text = kutuphanede ? "Kütüphanede" : "Kütüphaneye Ekle";
-        _btnEkle.Enabled = !_islemSuruyor && satir is not null && !kutuphanede;
+        _btnEkle.Enabled = !IslemSuruyor && satir is not null && !kutuphanede;
     }
 
     public async Task SeciliyiKutuphaneyeEkleAsync()
     {
-        if (_islemSuruyor)
+        if (IslemSuruyor)
             return;
 
         if (SeciliSatir is not { } satir)
@@ -998,7 +985,7 @@ public sealed class KesfetGorunumu : XtraUserControl
         if (satir.Kutuphanede)
             return;
 
-        IslemDurumuAyarla(true, "Ekleniyor...");
+        IslemDurumuAyarla(Durum.Ekleniyor, "Ekleniyor...");
         try
         {
             var eklenen = await _disKaynakServisi.KutuphaneyeAktarAsync(satir.Kaynak);
@@ -1018,19 +1005,40 @@ public sealed class KesfetGorunumu : XtraUserControl
         }
         finally
         {
-            IslemDurumuAyarla(false, _lblDurum.Text);
+            if (!IsDisposed && !Disposing)
+                IslemDurumuAyarla(Durum.Sonuclar, _lblDurum.Text);
         }
     }
 
-    private void IslemDurumuAyarla(bool calisiyor, string durumMesaji)
+    private void IslemDurumuAyarla(Durum durum, string durumMesaji)
     {
-        _islemSuruyor = calisiyor;
-        _btnAra.Enabled = !calisiyor;
-        _cmbKaynak.Enabled = !calisiyor;
-        foreach (var btn in _cipButonlari.Values)
-            btn.Enabled = !calisiyor;
-        EkleButonuDurumunuGuncelle(SeciliSatir);
+        YenidenDenemeyiSifirla();
+        _durum = durum;
         _lblDurum.Text = durumMesaji;
+        _txtArama.Properties.ReadOnly = IslemSuruyor;
+        _btnAra.Enabled = !IslemSuruyor;
+        _cmbKaynak.Enabled = !IslemSuruyor;
+        foreach (var btn in _cipButonlari.Values)
+            btn.Enabled = !IslemSuruyor;
+        if (durum == Durum.Hata)
+        {
+            // Mevcut düğme aynı sorguyu veya kutu boşsa aynı çipi yeniden yükler.
+            _btnAra.ImageOptions.SvgImage = null;
+            _btnAra.Text = "Yeniden dene";
+        }
+        EkleButonuDurumunuGuncelle(SeciliSatir);
+        _gridView.Invalidate();
+        if (!IslemSuruyor)
+            IslemTamamlandi?.Invoke();
+    }
+
+    private void YenidenDenemeyiSifirla()
+    {
+        if (_durum != Durum.Hata)
+            return;
+
+        _btnAra.Text = "Ara";
+        _btnAra.ImageOptions.SvgImage = GorunumYardimcisi.IkonGetir(GorunumYardimcisi.IkonKesfet);
     }
 
     private void DetayTemizle(string baslik)
@@ -1061,13 +1069,18 @@ public sealed class KesfetGorunumu : XtraUserControl
 
     private async void TxtArama_EditValueChanged(object? sender, EventArgs e)
     {
+        YenidenDenemeyiSifirla();
         // Arama kutusu temizlenince aktif çip listesine geri dön.
-        if (_aramaModunda && string.IsNullOrWhiteSpace(_txtArama.Text) && !_islemSuruyor)
+        if (_aramaModunda && string.IsNullOrWhiteSpace(_txtArama.Text) && !IslemSuruyor)
             await KategoriYukleAsync(_aktifKategori);
     }
 
     private async void GridView_FocusedRowChanged(object sender, FocusedRowChangedEventArgs e)
     {
+        // Liste bağlanırken ilk satırın detayını ListeYukleAsync yükler.
+        if (_durum != Durum.Sonuclar && _durum != Durum.Ekleniyor)
+            return;
+
         if (SeciliSatir is { } satir)
             await SeciliDetayiYukleAsync(satir);
         else
@@ -1159,7 +1172,15 @@ public sealed class KesfetGorunumu : XtraUserControl
         if (_gridView.RowCount > 0)
             return;
 
-        const string mesaj = "Sonuç bulunamadı";
+        string mesaj = _durum switch
+        {
+            Durum.IlkAcilis or Durum.Yukleniyor => Yukleniyor,
+            Durum.Sonucsuz => SonucYok,
+            Durum.Hata => _lblDurum.Text,
+            _ => string.Empty
+        };
+        if (mesaj.Length == 0)
+            return;
         using var font = new Font(_gridView.Appearance.Row.Font.FontFamily, 11f, FontStyle.Regular);
         var boyut = e.Cache.CalcTextSize(mesaj, font);
         var konum = new PointF(
