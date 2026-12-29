@@ -114,7 +114,21 @@ Varsayılan veri klasörü `%LOCALAPPDATA%\FilmDiziOyunTakip\` altındadır. Kü
 
 ## Ekran görüntüleri
 
-[DOLDURULACAK: `docs/ekran-goruntuleri/` altına Kütüphane'nin Koyu, Açık ve Orijinal görünümleri, sağ tık menüsü, İlerlemeyi Güncelle, İncelemeler, Keşfet, İstatistik, Yapay Zeka ve Hakkında ekranları eklenecek.]
+### Kütüphane
+
+![Koyu temada film, dizi ve oyunların ilerleme durumları, puanları ve platformları](docs/ekran-goruntuleri/kutuphane.png)
+
+### Keşfet
+
+![Keşfet ekranında Trend Olanlar listesi, seçili dizinin puanı, yayın platformları ve topluluk yorumları](docs/ekran-goruntuleri/kesfet.png)
+
+### İstatistik
+
+![Kütüphane özeti ve tür, durum, platform ve tamamlanma yılına göre dağılım grafikleri](docs/ekran-goruntuleri/istatistik.png)
+
+### Yapay Zeka
+
+![Yapay Zeka ekranında beş kişisel öneri ve “mr. robot” aramasıyla kütüphanede bulunan Mr. Robot dizisi](docs/ekran-goruntuleri/yapay-zeka.png)
 
 ## Veri kaynakları ve atıflar
 
